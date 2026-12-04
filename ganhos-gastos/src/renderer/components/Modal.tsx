@@ -30,7 +30,7 @@ export function Modal({ aberto, titulo, aoFechar, children, rodape, largura = 'm
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) aoFechar();
       }}
@@ -39,7 +39,7 @@ export function Modal({ aberto, titulo, aoFechar, children, rodape, largura = 'm
         role="dialog"
         aria-modal="true"
         aria-label={titulo}
-        className={`flex max-h-[90vh] w-full ${largura} flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl shadow-black/50 animate-toast-in`}
+        className={`flex max-h-[90vh] w-full ${largura} flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl shadow-black/50`}
       >
         <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
           <h2 className="text-base font-semibold text-slate-100">{titulo}</h2>

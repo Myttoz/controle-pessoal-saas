@@ -422,7 +422,7 @@ export function ManutencaoPage() {
                 ))}
               </tbody>
               {/* rodapé fixo (1 linha): manutenção mais próxima + soma geral */}
-              <tfoot className="sticky bottom-0 z-10 border-t border-slate-800 bg-slate-950/95 text-[11px] backdrop-blur [&>td]:bg-slate-950/95">
+              <tfoot className="sticky bottom-0 z-10 border-t border-slate-800 bg-slate-950/95 text-[11px] [&>td]:bg-slate-950/95">
                 <tr>
                   <td className="px-4 py-1.5 leading-tight">
                     <span className="block text-[9px] font-semibold uppercase tracking-wider text-slate-500">

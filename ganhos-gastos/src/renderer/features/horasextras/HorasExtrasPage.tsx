@@ -626,7 +626,7 @@ export function HorasExtrasPage() {
                   </tr>
                 ))}
               </tbody>
-              <tfoot className="sticky bottom-0 z-10 border-t border-slate-800 bg-slate-950/95 text-[11px] backdrop-blur [&>td]:bg-slate-950/95">
+              <tfoot className="sticky bottom-0 z-10 border-t border-slate-800 bg-slate-950/95 text-[11px] [&>td]:bg-slate-950/95">
                 <tr>
                   <td className="px-3 py-2.5 text-center text-slate-500">
                     {selHe.length > 0 ? `${selHe.length}` : `${totaisRodape.quantidade}`}
