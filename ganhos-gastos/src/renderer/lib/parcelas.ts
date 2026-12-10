@@ -49,3 +49,21 @@ export function ehUltimaParcela(texto: string | null | undefined): boolean {
   const p = detectarParcela(texto);
   return p !== null && p.atual >= p.total;
 }
+
+/**
+ * Observação com a parcela avançada em N meses — ex.: "9/12" + 2 → "11/12".
+ * Para na última parcela (nunca passa de "12/12"); sem parcela, texto intacto.
+ */
+export function avancarParcela(
+  texto: string | null | undefined,
+  meses: number,
+): string {
+  let atual = texto ?? '';
+  const passos = Math.max(0, Math.round(meses));
+  for (let i = 0; i < passos; i++) {
+    const p = detectarParcela(atual);
+    if (!p || p.atual >= p.total) break;
+    atual = p.proxima;
+  }
+  return atual;
+}

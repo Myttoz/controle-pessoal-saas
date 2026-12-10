@@ -24,7 +24,7 @@ import type { CachePersistido, RespostaEscrita } from '@/types/api-electron';
 import { arredondar2 } from '@/lib/formatar';
 import { SIGLAS, siglaDeAba, nomeAbaMensal, NOMES_MESES } from '@/lib/meses';
 import { addMeses } from '@/lib/calculos';
-import { detectarParcela, observacaoAposDuplicar } from '@/lib/parcelas';
+import { detectarParcela, observacaoAposDuplicar, avancarParcela } from '@/lib/parcelas';
 import { msgDeErro, servicoApi } from '@/services/api';
 import { useStoreAuth } from './storeAuth';
 import { useStoreUI } from './storeUI';
@@ -70,6 +70,8 @@ export interface EstadoAno {
     aba: string,
     linha: number | string,
     dados: DadosMensais,
+    /** Recorrência: aplica a edição nos N meses seguintes (0 = só este mês). */
+    mesesRecorrencia?: number,
   ): Promise<boolean>;
   removerLancamento(ano: number, aba: string, linha: number | string): Promise<boolean>;
   /**
@@ -330,6 +332,160 @@ async function carregarListas(silencioso: boolean): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+//  RECORRÊNCIA (edição) — aplica o lançamento nos meses seguintes
+// ---------------------------------------------------------------------------
+interface ResultadoRecorrencia {
+  atualizados: number;
+  criados: number;
+  ignorados: number;
+  ausentes: number;
+  falhas: number;
+  /** Meses realmente percorridos (parcelas param na última). */
+  mesesEfetivos: number;
+  anos: number[];
+}
+
+/** Compara descrições sem diferenciar maiúsculas/espaços. */
+function chaveDescricao(texto: string | null | undefined): string {
+  return (texto ?? '').trim().toLowerCase();
+}
+
+/** Snapshot do ano — usa o cache e, se ainda não existir, busca na API. */
+async function snapshotDoAno(ano: number): Promise<SnapshotAno | null> {
+  const existente = useStoreAno.getState().snapshots[ano];
+  if (existente) return existente;
+  try {
+    const snapshot = await servicoApi.getAno(ano);
+    useStoreAno.setState((estado) => ({
+      snapshots: { ...estado.snapshots, [ano]: snapshot },
+      atualizadoEm: { ...estado.atualizadoEm, [ano]: Date.now() },
+    }));
+    return snapshot;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Aplica `dados` nos N meses seguintes ao mês da aba.
+ * - "Mesmo lançamento" = mesma DESCRIÇÃO (sem caixa/espaços).
+ * - Já existe no mês → atualiza (preservando a DATA própria da linha).
+ * - Não existe → cria com a DATA deslocada N meses.
+ * - Se a origem for parcelada ("9/12"), a observação avança 10/12, 11/12...
+ *   e a propagação para na última parcela; linhas parceladas já existentes
+ *   nos meses seguintes são preservadas.
+ * Usa apenas as ações já suportadas pela API (editar/adicionar).
+ */
+async function propagarRecorrencia(
+  anoBase: number,
+  abaBase: string,
+  dados: DadosMensais,
+  meses: number,
+  grupoId: string,
+  descricoes: (string | null | undefined)[],
+): Promise<ResultadoRecorrencia> {
+  const parcelaBase = detectarParcela(dados.OBSERVAÇÃO);
+  const limite = parcelaBase
+    ? Math.min(meses, Math.max(0, parcelaBase.total - parcelaBase.atual))
+    : meses;
+
+  const resultado: ResultadoRecorrencia = {
+    atualizados: 0,
+    criados: 0,
+    ignorados: 0,
+    ausentes: 0,
+    falhas: 0,
+    mesesEfetivos: limite,
+    anos: [anoBase],
+  };
+
+  const baseMes = SIGLAS.indexOf(siglaDeAba(abaBase)) + 1;
+  // Aceita a descrição nova e a antiga: renomear não deve duplicar o mês.
+  const chaves = new Set(descricoes.map(chaveDescricao).filter(Boolean));
+  if (chaves.size === 0) return resultado;
+
+  const grupoDoMes = (i: number): DadosMensais =>
+    parcelaBase
+      ? {
+          GRUPO_ID: grupoId,
+          GRUPO_TIPO: 'parcela',
+          GRUPO_INDICE: parcelaBase.atual + i,
+          GRUPO_TOTAL: parcelaBase.total,
+        }
+      : {
+          GRUPO_ID: grupoId,
+          GRUPO_TIPO: 'recorrente',
+          GRUPO_INDICE: i + 1,
+          GRUPO_TOTAL: meses + 1,
+        };
+
+  for (let i = 1; i <= limite; i++) {
+    const absoluto = baseMes - 1 + i;
+    const anoAlvo = anoBase + Math.floor(absoluto / 12);
+    const mesAlvo = (absoluto % 12) + 1;
+    const siglaAlvo = SIGLAS[mesAlvo - 1];
+    const abaAlvo = nomeAbaMensal(mesAlvo, anoAlvo);
+
+    if (!useStoreAno.getState().anos.includes(anoAlvo)) {
+      resultado.ausentes++;
+      continue;
+    }
+
+    const snapshot = await snapshotDoAno(anoAlvo);
+    const mesSnapshot = snapshot?.meses[siglaAlvo];
+    if (!snapshot || !mesSnapshot) {
+      resultado.ausentes++;
+      continue;
+    }
+
+    const existente = mesSnapshot.registros.find((r) =>
+      chaves.has(chaveDescricao(r.dados.DESCRIÇÃO)),
+    );
+    const observacao = avancarParcela(dados.OBSERVAÇÃO, i);
+
+    try {
+      if (existente) {
+        if (detectarParcela(existente.dados.OBSERVAÇÃO)) {
+          // Parcelado já cadastrado: não altera nem duplica.
+          resultado.ignorados++;
+          continue;
+        }
+        await servicoApi.escrita({
+          acao: 'editar',
+          aba: abaAlvo,
+          linha: existente.linha,
+          dados: {
+            ...dados,
+            ...grupoDoMes(i),
+            OBSERVAÇÃO: observacao,
+            DATA: existente.dados.DATA ?? '',
+          },
+        });
+        resultado.atualizados++;
+      } else {
+        await servicoApi.escrita({
+          acao: 'adicionar',
+          aba: abaAlvo,
+          dados: {
+            ...dados,
+            ...grupoDoMes(i),
+            OBSERVAÇÃO: observacao,
+            DATA: dados.DATA ? addMeses(dados.DATA, i) : '',
+          },
+        });
+        resultado.criados++;
+      }
+    } catch {
+      resultado.falhas++;
+    }
+
+    if (!resultado.anos.includes(anoAlvo)) resultado.anos.push(anoAlvo);
+  }
+
+  return resultado;
+}
+
+// ---------------------------------------------------------------------------
 //  STORE
 // ---------------------------------------------------------------------------
 export const useStoreAno = create<EstadoAno>((set, get) => ({
@@ -549,7 +705,7 @@ export const useStoreAno = create<EstadoAno>((set, get) => ({
     return ok ? linhaCriada : null;
   },
 
-  editarLancamento: async (ano, aba, linha, dados) => {
+  editarLancamento: async (ano, aba, linha, dados, mesesRecorrencia = 0) => {
     const sigla = siglaDeAba(aba);
     const mes = get().snapshots[ano]?.meses[sigla];
     if (!mes) {
@@ -557,15 +713,34 @@ export const useStoreAno = create<EstadoAno>((set, get) => ({
       return false;
     }
     const anterior = clonar(mes);
+    const registroAnterior = mes.registros.find((r) => r.linha === linha);
 
-    return executarEscrita({
+    const meses = Math.min(Math.max(Math.floor(mesesRecorrencia) || 0, 0), 60);
+    const parcelaBase = detectarParcela(dados.OBSERVAÇÃO);
+    const grupoId =
+      meses > 0
+        ? (parcelaBase && registroAnterior?.dados.GRUPO_ID) ||
+          globalThis.crypto?.randomUUID?.() ||
+          `grp-${Date.now()}-${Math.random().toString(16).slice(2)}`
+        : undefined;
+    const dadosEscrita: DadosMensais = grupoId
+      ? {
+          ...dados,
+          GRUPO_ID: grupoId,
+          GRUPO_TIPO: parcelaBase ? 'parcela' : 'recorrente',
+          GRUPO_INDICE: parcelaBase ? parcelaBase.atual : 1,
+          GRUPO_TOTAL: parcelaBase ? parcelaBase.total : meses + 1,
+        }
+      : dados;
+
+    const ok = await executarEscrita({
       ano,
-      payload: { acao: 'editar', aba, linha, dados },
+      payload: { acao: 'editar', aba, linha, dados: dadosEscrita },
       otimizar: () =>
         patchMes(ano, sigla, (m) => {
           const registro = m.registros.find((r) => r.linha === linha);
           const antigo = Number(registro?.dados.VALOR ?? 0);
-          const novo = dados.VALOR !== undefined ? Number(dados.VALOR) : NaN;
+          const novo = dadosEscrita.VALOR !== undefined ? Number(dadosEscrita.VALOR) : NaN;
           const total =
             registro && Number.isFinite(novo) && novo !== antigo
               ? arredondar2(m.totalLancado - antigo + novo)
@@ -573,7 +748,7 @@ export const useStoreAno = create<EstadoAno>((set, get) => ({
           return {
             ...m,
             registros: m.registros.map((r) =>
-              r.linha === linha ? { ...r, dados: { ...r.dados, ...dados } } : r,
+              r.linha === linha ? { ...r, dados: { ...r.dados, ...dadosEscrita } } : r,
             ),
             totalLancado: total,
           };
@@ -581,6 +756,45 @@ export const useStoreAno = create<EstadoAno>((set, get) => ({
       reverter: () => restaurarMes(ano, sigla, anterior),
       mensagemSucesso: 'Registro atualizado.',
     });
+
+    // Recorrência aplicada em segundo plano (a edição em si já foi confirmada).
+    if (ok && grupoId) {
+      void (async () => {
+        const resultado = await propagarRecorrencia(
+          ano,
+          aba,
+          dadosEscrita,
+          meses,
+          grupoId,
+          [dadosEscrita.DESCRIÇÃO, registroAnterior?.dados.DESCRIÇÃO],
+        );
+        for (const anoAfetado of resultado.anos) {
+          await get().revalidar(anoAfetado);
+        }
+
+        const partes = [
+          `${resultado.atualizados} atualizado(s)`,
+          `${resultado.criados} criado(s)`,
+        ];
+        if (resultado.ignorados) partes.push(`${resultado.ignorados} parcelado(s) preservado(s)`);
+        if (resultado.ausentes) partes.push(`${resultado.ausentes} mês(es) inexistente(s)`);
+
+        const aplicados = resultado.atualizados + resultado.criados;
+        if (resultado.falhas > 0) {
+          ui().toast('erro', `Recorrência parcial: ${partes.join(', ')}.`);
+        } else if (aplicados === 0) {
+          ui().toast(
+            'info',
+            `Recorrência não aplicada: ${partes.join(', ')}. Crie o ano na Gestão Anual se precisar.`,
+          );
+        } else {
+          const rotulo = resultado.mesesEfetivos;
+          ui().toast('sucesso', `Recorrência em ${rotulo} mês(es): ${partes.join(', ')}.`);
+        }
+      })();
+    }
+
+    return ok;
   },
 
   removerLancamento: async (ano, aba, linha) => {

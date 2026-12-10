@@ -6,6 +6,7 @@ import { Modal } from '@/components/Modal';
 import { AnexosCampo } from '@/components/AnexosCampo';
 import { useOpcoes, useRotuloOpcao, useValorOpcao } from '@/hooks/useOpcoes';
 import { hojeISO } from '@/lib/calculos';
+import { detectarParcela } from '@/lib/parcelas';
 import { useStoreAno } from '@/store/storeAno';
 
 interface EstadoForm {
@@ -19,6 +20,8 @@ interface EstadoForm {
   observacao: string;
   modoRepeticao: 'nenhum' | 'recorrente' | 'parcela';
   quantidadeRepeticao: string;
+  /** Edição: quantos meses seguintes recebem a recorrência (0 = nenhum). */
+  mesesRecorrencia: string;
 }
 
 type Erros = Partial<Record<keyof EstadoForm, string>>;
@@ -35,6 +38,7 @@ function paraEstado(dados?: LancamentoMensal): EstadoForm {
     observacao: dados?.OBSERVAÇÃO ?? '',
     modoRepeticao: 'nenhum',
     quantidadeRepeticao: '2',
+    mesesRecorrencia: '0',
   };
 }
 
@@ -53,6 +57,10 @@ function validar(estado: EstadoForm): Erros {
     if (!Number.isFinite(qtd) || qtd < 2 || qtd > 60) {
       erros.quantidadeRepeticao = 'Informe um número entre 2 e 60.';
     }
+  }
+  const mesesRec = parseInt(estado.mesesRecorrencia, 10);
+  if (Number.isFinite(mesesRec) && (mesesRec < 0 || mesesRec > 60)) {
+    erros.mesesRecorrencia = 'Informe um número entre 0 e 60.';
   }
   return erros;
 }
@@ -134,6 +142,11 @@ export function FormLancamento({
     return mesesEncontrados >= 2 ? mesesEncontrados : null;
   }, [modoEdicao, estado.modoRepeticao, estado.descricao, estado.valor, snapshot]);
 
+  const parcelaObservacao = useMemo(
+    () => detectarParcela(estado.observacao),
+    [estado.observacao],
+  );
+
   const alterar = (campo: keyof EstadoForm, valor: string) => {
     setEstado((atual) => ({ ...atual, [campo]: valor }));
     setErros((atual) => ({ ...atual, [campo]: undefined }));
@@ -166,7 +179,13 @@ export function FormLancamento({
 
     setEnviando(true);
     if (registroAtual) {
-      const ok = await editarLancamento(ano, aba, registroAtual.linha, dados);
+      const ok = await editarLancamento(
+        ano,
+        aba,
+        registroAtual.linha,
+        dados,
+        parseInt(estado.mesesRecorrencia, 10) || 0,
+      );
       setEnviando(false);
       enviandoRef.current = false;
       if (ok) aoFechar();
@@ -344,6 +363,35 @@ export function FormLancamento({
               <p className="mb-2 text-xs text-emerald-300">Lançamento salvo. Você pode anexar comprovantes agora (opcional) ou clicar em Concluir.</p>
             )}
             <AnexosCampo entidadeTipo="lancamento" entidadeId={String(registroAtual.linha)} />
+          </div>
+        )}
+
+        {registro != null && (
+          <div className="sm:col-span-2 rounded-lg border border-slate-800 bg-slate-950/40 p-3">
+            <p
+              className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400"
+              title="0 = não repetir. Os meses seguintes com a mesma descrição são atualizados e os que faltarem são criados. Parcelas avançam sozinhas (9/12 → 10/12, 11/12…) e param na última."
+            >
+              Recorrência (opcional)
+            </p>
+            <Campo rotulo="Recorrente por (meses seguintes)">
+              <Entrada
+                type="number"
+                min={0}
+                max={parcelaObservacao ? Math.max(0, parcelaObservacao.total - parcelaObservacao.atual) : 60}
+                value={estado.mesesRecorrencia}
+                onChange={(e) => alterar('mesesRecorrencia', e.target.value)}
+              />
+              {erros.mesesRecorrencia && (
+                <span className="mt-1 block text-xs text-rose-400">{erros.mesesRecorrencia}</span>
+              )}
+            </Campo>
+            <p
+              className="mt-1.5 text-[11px] text-slate-500 hidden"
+              title="Meses seguintes com a mesma descrição são atualizados; os que ainda não existem são criados. Parcelas avançam mês a mês e param na última."
+            >
+              Meses seguintes com a mesma descrição são atualizados; os que ainda não existem são criados.
+            </p>
           </div>
         )}
       </div>
