@@ -92,7 +92,7 @@ export function PagamentosPage() {
   return (
     <div className="space-y-3">
       {/* ---------- cabeçalho ---------- */}
-      <p className="text-xs text-slate-500 hidden" title="Salário − Despesas + Recebido Lívia = Restante. Saldo = Saldo inicial + Σ Restante.">Resumo de pagamentos</p>
+      <p className="text-xs text-slate-500" title="Salário − Despesas + Recebido Lívia = Restante. Saldo = Saldo inicial + Σ Restante.">Resumo de pagamentos</p>
 
       {ano == null ? (
         <EstadoVazio
@@ -197,7 +197,7 @@ export function PagamentosPage() {
             <Botao icone={RefreshCw} onClick={() => void revalidar()} tamanho="sm">
               Atualizar
             </Botao>
-            <span className="hidden text-xs text-slate-600" title="Despesas e Recebido Lívia calculados a partir dos Lançamentos Mensais · Salário vem de Recebidos">Como funciona</span>
+            <span className="text-xs text-slate-600" title="Despesas e Recebido Lívia calculados a partir dos Lançamentos Mensais · Salário vem de Recebidos">Como funciona</span>
           </div>
         </>
       )}

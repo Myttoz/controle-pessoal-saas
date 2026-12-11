@@ -227,23 +227,21 @@ export function DashboardPage() {
       {/* ------- seletor de mês ------- */}
       <section className="rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3 flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-3">
-          <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Mês</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-slate-500" title="Selecione o mês para ver os totais, rankings e exportar os lançamentos desse período.">Mês</span>
           <MesTabs meses={snapshot.meses} selecionado={mes} aoSelecionar={setMes} />
         </div>
-        <p className="text-xs text-slate-500 hidden" title="Selecione o mês para ver os totais, rankings e exportar os lançamentos desse período.">Mês</p>
       </section>
 
       <AlertasBoletos />
 
       {/* ------- exportação ------- */}
       <section className="flex flex-wrap items-center gap-3">
-        <Botao icone={Download} onClick={exportarCsv}>
+        <Botao icone={Download} onClick={exportarCsv} title={`CSV: lançamentos de ${NOMES_MESES[mes]}/${snapshot.ano}. PDF: janela de impressão do sistema.`}>
           Exportar CSV ({NOMES_MESES[mes]})
         </Botao>
         <Botao icone={Printer} onClick={imprimirPdf} variante="fantasma">
           Imprimir PDF
         </Botao>
-        <p className="text-xs text-slate-500 hidden" title={`CSV: lançamentos de ${NOMES_MESES[mes]}/${snapshot.ano}. PDF: janela de impressão do sistema.`}>Exportar</p>
       </section>
 
       {/* ------- gráficos ------- */}
@@ -527,7 +525,7 @@ export function DashboardPage() {
             </tfoot>
           </table>
         </div>
-        <p className="mt-1.5 text-[10px] text-slate-500 hidden" title="Última coluna = quanto de cada tipo foi pago por você ('Eu'); o restante é da Lívia ou dividido.">Última coluna = quanto de cada tipo foi pago por você ("Eu"); o restante é da Lívia ou dividido.</p>
+        <p className="mt-1.5 text-[10px] text-slate-500">Última coluna = quanto de cada tipo foi pago por você ("Eu"); o restante é da Lívia ou dividido.</p>
       </section>
 
 

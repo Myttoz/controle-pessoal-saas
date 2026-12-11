@@ -51,8 +51,7 @@ export function Comparativo() {
     <section className="rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3 space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-200">Comparativo</h3>
-          <p className="mt-1 text-xs text-slate-400 hidden" title="Mês a mês (vs mês anterior) e ano a ano (vs outro ano carregado).">Comparativo</p>
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-200" title="Mês a mês (vs mês anterior) e ano a ano (vs outro ano carregado).">Comparativo</h3>
         </div>
         <div className="flex items-center gap-2">
           <select

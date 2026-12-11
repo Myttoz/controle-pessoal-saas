@@ -165,8 +165,7 @@ export function ConciliacaoPage() {
       <div className="rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-slate-100">Conciliação completa</h2>
-            <p className="mt-1 text-sm text-slate-400 hidden" title="Marque lançamentos como conferidos. Status salvo localmente/sincronizado e reversível.">Marque lançamentos como conferidos. Status salvo localmente/sincronizado e reversível.</p>
+            <h2 className="text-lg font-semibold text-slate-100" title="Marque lançamentos como conferidos. Status salvo localmente/sincronizado e reversível.">Conciliação completa</h2>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={escopoAno} onChange={(e) => setEscopoAno(e.target.checked)} />Ano inteiro</label>

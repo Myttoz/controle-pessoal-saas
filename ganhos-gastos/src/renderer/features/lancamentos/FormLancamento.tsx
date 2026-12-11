@@ -351,7 +351,7 @@ export function FormLancamento({
               )}
             </div>
             {estado.modoRepeticao !== 'nenhum' && (
-              <p className="mt-1.5 text-[11px] text-slate-500 hidden" title="Serão criados {parseInt(estado.quantidadeRepeticao, 10) || 0} lançamentos vinculados, um por mês. {estado.modoRepeticao === 'parcela' ? ' A observação receberá a numeração 1/N, 2/N...' : ''}">Serão criados {parseInt(estado.quantidadeRepeticao, 10) || 0} lançamentos vinculados, um por mês.
+              <p className="mt-1.5 text-[11px] text-slate-500" title="Serão criados lançamentos vinculados, um por mês. Em parcelas, a observação receberá a numeração 1/N, 2/N...">Serão criados {parseInt(estado.quantidadeRepeticao, 10) || 0} lançamentos vinculados, um por mês.
                 {estado.modoRepeticao === 'parcela' ? ' A observação receberá a numeração 1/N, 2/N...' : ''}</p>
             )}
           </div>
@@ -387,7 +387,7 @@ export function FormLancamento({
               )}
             </Campo>
             <p
-              className="mt-1.5 text-[11px] text-slate-500 hidden"
+              className="mt-1.5 text-[11px] text-slate-500"
               title="Meses seguintes com a mesma descrição são atualizados; os que ainda não existem são criados. Parcelas avançam mês a mês e param na última."
             >
               Meses seguintes com a mesma descrição são atualizados; os que ainda não existem são criados.

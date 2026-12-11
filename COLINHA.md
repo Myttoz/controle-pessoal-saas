@@ -35,6 +35,33 @@
 > Conta principal: `matheus.ssilva@gmail.com` (UUID:
 > `8f4f4a1a-ee13-4945-ab28-ee1978fb7ee5`)
 
+### 1.1 Dois notebooks, dois caminhos
+
+O código é o **mesmo repositório**, mas a pasta local muda conforme a máquina:
+
+| Notebook | Pasta do projeto |
+|---|---|
+| **Este** (Linux, disco `Matheus`) | `/media/matheus/Matheus/_App_Financas` |
+| **Outro** (usuário `infra`) | `/home/infra/Documentos/Pessoal/APP Financas` |
+
+Os comandos desta cola valem para os dois: troque apenas o caminho.
+Neste notebook o script `~/bin/subirfinanca` já aponta para
+`/media/matheus/Matheus/_App_Financas`.
+
+**`node_modules` não viaja entre os notebooks** (está no `.gitignore`). Em cada
+máquina rode **uma vez** dentro de `ganhos-gastos/`:
+
+```bash
+cd "/media/matheus/Matheus/_App_Financas/ganhos-gastos"
+npm install
+```
+
+Ao alternar de um notebook para o outro **não precisa copiar nada**: o Git
+traz o código (`git pull`/`baixarfinanca`) e as dependências já instaladas
+naquela máquina continuam lá. Só rode `npm install` de novo se o
+`package.json`/`package-lock.json` mudou (ou se o build reclamar de binário
+`rollup`/`esbuild` de outra plataforma — típico de pasta copiada do Windows).
+
 ---
 
 ## 2. Senhas e chaves — onde achar (sem expor)
@@ -71,8 +98,7 @@ navedador ──► https://myttoz.github.io/controle-pessoal-saas/
 - **Login obrigatório.** Cada conta só vê os próprios dados (Row Level
   Security). A conta `matheus.ssilva@gmail.com` tem os 583 lançamentos de
   2026 migrados; a conta da sua esposa começa vazia.
-- **Não existe backup automático** no plano free. Faça exports manuais
-  (ver seção **Backup**).
+- **Backup nativo do Supabase é pago**, mas o **backup automático semanal já existe e foi testado** (repo privado `controle-pessoal-backup`, ver seção **Backup**). O export CSV continua como cópia extra.
 - **Sem migrações manuais**: toda alteração de schema passa por
   `sql/schema.sql` + commit + push (o deploy é automático).
 
@@ -82,9 +108,19 @@ navedador ──► https://myttoz.github.io/controle-pessoal-saas/
 
 Editar algo no site = editar código no seu PC → commit → push → o site é
 reconstruído sozinho (em ~2 min). **Regra de ouro:** antes de qualquer
-alteração, substitua o backup da pasta:
+alteração, substitua o backup da pasta. O caminho muda conforme o notebook
+(ver **1.1 Dois notebooks**):
 
 ```bash
+# Este notebook (disco Matheus)
+cd "/media/matheus/Matheus"
+rm -f App-Financas-backup.tar.gz
+tar --exclude='_App_Financas/ganhos-gastos/node_modules' \
+    --exclude='_App_Financas/ganhos-gastos/out' \
+    --exclude='_App_Financas/ganhos-gastos/dist-web' \
+    -czf App-Financas-backup.tar.gz "_App_Financas"
+
+# Outro notebook (usuário infra) — mesmo comando, caminho antigo
 cd "/home/infra/Documentos/Pessoal"
 rm -f APP-Financas-backup.tar.gz
 tar --exclude='APP Financas/ganhos-gastos/node_modules' \
@@ -93,9 +129,14 @@ tar --exclude='APP Financas/ganhos-gastos/node_modules' \
     -czf APP-Financas-backup.tar.gz "APP Financas"
 ```
 
-Depois de editar:
+Depois de editar (os dois notebooks usam o mesmo repositório):
 
 ```bash
+# Este notebook — script faz add, commit, pull --rebase e push
+cd "/media/matheus/Matheus/_App_Financas"
+subirfinanca "título da mudança"
+
+# Outro notebook
 cd "/home/infra/Documentos/Pessoal/APP Financas"
 git add -A
 git commit -m "título da mudança"
@@ -181,8 +222,10 @@ Sintoma: site abre mas login/todos os dados somem, ou erro
 2. Clique em **Restore project** (no topo / Settings → General).
 3. Espere ~1 minuto e recarregue o site.
 
-> Prevenção: abra o site de tempos em tempos OU crie o lembrete semanal do
-> Google Agenda (link na seção **Manutenção e vencimentos**).
+> Prevenção automática: o workflow **"Manter Supabase acordado (keep-alive)"**
+> faz um ping na API 2× por semana (segundas e quintas) e evita a pausa.
+> Se ele estiver desativado ou vermelho, abra o site manualmente ou rode o
+> workflow em Actions → Run workflow. Detalhes na seção 6.
 
 ### 5.5 Ver o que quebrou num deploy
 
@@ -221,11 +264,25 @@ Sintoma de deploy antigo ou URL errada. Confira:
 
 | Item | Quando expira/pausa | O que fazer |
 |---|---|---|
-| **Projeto Supabase free** | ~7 dias **sem acesso** | Abra o site; ou **Restore** (ver 5.4). Lembrete no Google Agenda ↓ |
+| **Projeto Supabase free** | ~7 dias **sem acesso** | **Automático:** workflow keep-alive 2×/semana. Se falhar, abra o site ou **Restore** (ver 5.4). |
 | **OAuth do Google (modo teste)** | refresh token expira em **7 dias** | Confira em Google Cloud → Tela de permissão OAuth → **Em produção** (não "Em teste") |
 | **Tokens do GitHub** | Não expiram (classic) | Se um dia o push falhar com 401, gere outro no Telegram |
 | **Chave anon** | Não expira | Nada a fazer — ela é pública |
 | **Backup de artefatos** | — | Faça exports CSV (ver 5.3) 1×/mês |
+
+### 6.1 Supabase free: o que é automático e o que sobra para você
+
+- **Automático:** `.github/workflows/keep-alive.yml` faz um `GET` leve em
+  `/rest/v1/anos` às segundas e quintas (03:00 de Brasília). Isso conta como
+  atividade e mantém o projeto acordado.
+- **Sobra para você:** conferir de vez em quando em
+  https://github.com/Myttoz/controle-pessoal-saas/actions que o workflow
+  **"Manter Supabase acordado (keep-alive)"** está verde. O GitHub pausa
+  workflows agendados após **60 dias sem commits**; se isso acontecer, basta
+  um commit novo (ou rodar o workflow na mão) para reativar.
+- **Teste manual:** Actions → *Manter Supabase acordado* → **Run workflow**.
+- **Ainda vale abrir o site** de vez em quando — é o teste real de que tudo
+  está no ar.
 
 📌 **Lembrete semanal no Google Agenda** (abra e clique em Salvar):
 https://calendar.google.com/calendar/render?action=TEMPLATE&text=Controle%20Pessoal%20%E2%80%94%20abrir%20o%20site%20%28manuten%C3%A7%C3%A3o%20mensal%2Fsemanal%29&details=Abra%20https%3A%2F%2Fmyttoz.github.io%2Fcontrole-pessoal-saas%20no%20navegador.%20Se%20der%20erro%20ao%20entrar%20ou%20os%20dados%20sumirem%2C%20o%20projeto%20Supabase%20pausou%20por%20inatividade%3A%20entre%20em%20https%3A%2F%2Fsupabase.com%2Fdashboard%2Fproject%2Fsrojhhwpwfjbotuphoxq%20e%20clique%20em%20%22Restore%20project%22.%20Se%20o%20login%20com%20Google%20quebrar%2C%20confira%20a%20tela%20de%20permiss%C3%A3o%20OAuth%20em%20%22Em%20produ%C3%A7%C3%A3o%22.%20Detalhes%20completos%3A%20COLINHA.md%20%28manuten%C3%A7%C3%A3o%20e%20vencimentos%29.&dates=20261112T090000/20261112T091000&recur=RRULE%3AFREQ%3DWEEKLY
@@ -255,14 +312,16 @@ https://calendar.google.com/calendar/render?action=TEMPLATE&text=Controle%20Pess
 
 Contém seus dados; não vai para o GitHub (`.gitignore` bloqueia).
 
-**Regra vigente:** antes de qualquer alteração, **substitua o backup** em
-`/home/infra/Documentos/Pessoal/APP-Financas-backup.tar.gz` (comando na seção 4).
-Não gera múltiplas versões — sobrescreve; guardar só a mais recente.
+**Regra vigente:** antes de qualquer alteração, **substitua o backup** da pasta
+(comando na seção 4). A pasta varia por notebook: neste é
+`App-Financas-backup.tar.gz` em `/media/matheus/Matheus`; no outro continua
+`/home/infra/Documentos/Pessoal/APP-Financas-backup.tar.gz`. Não gera múltiplas
+versões — sobrescreve; guardar só a mais recente.
 
 | Arquivo/local | Conteúdo |
 |---|---|
 | `/home/infra/Documentos/Pessoal/backups-saas-financas.tar.gz` | **Backup consolidado da pasta inteira** (23 snapshots: `.git`, `.env`, planilhas, migrations; sem node_modules) |
-| Repo privado `controle-pessoal-backup` (GitHub) | **Backup automático semanal** do Postgres **e dos anexos** (workflow `backups/backup-semanal.yml`, copia pro repo privado) — ver `backups/PASSO-A-PASSO.md` |
+| Repo privado `controle-pessoal-backup` (GitHub) | **Backup automático semanal** do Postgres **e dos anexos** (workflow `backups/backup-semanal.yml`, copia pro repo privado) — **testado e funcionando**; ver `backups/PASSO-A-PASSO.md` |
 | `scripts/Ganhos-Gastos 2026.xlsx` | Planilha original 2026 (usada na migração) |
 | `scripts/migracao-2026.sql` | SQL gerado a partir da planilha (ENTREGA ÚNICA; não está no Git) |
 | `../APP/` | Projeto desktop antigo **completo** — congelado; só servirá como backup/estrado antes de excluir; nada mais será trabalhado nela |
@@ -284,7 +343,7 @@ APP Financas/                     (raiz do repositório; clone direto do GitHub)
 ├── .github/workflows/deploy-web.yml   # deploy automático do Pages (branch master)
 ├── sql/schema.sql                     # schema do banco (tabelas, índices, RLS)
 ├── scripts/                           # migração da planilha → SQL (Python)
-├── ganhos-gastos/                     # o app (Electron + React + Vite + TS)
+├── ganhos-gastos/                     # o app (React + Vite + TS — só site, sem Electron)
 │   ├── src/renderer/services/apiSupabase.ts   # ponte renderer → Supabase
 │   ├── src/renderer/services/ponte.ts         # escolhe Electron vs Supabase
 │   └── vite.web.config.ts                     # build web (base './')
@@ -293,6 +352,11 @@ APP Financas/                     (raiz do repositório; clone direto do GitHub)
 
 > `.env` (git-ignored) = API_URL + anon key. Nunca commitar.
 > `master` é o branch de produção — não `main`.
+>
+> `node_modules/` (dentro de `ganhos-gastos/`) **não vai para o Git** e é
+> específico de cada máquina/sistema. Em cada notebook rode `npm install`
+> uma vez. Ao trocar de notebook, não copie `node_modules` — só faça
+> `git pull`/`baixarfinanca` e, se preciso, `npm install` de novo.
 
 ## 8. Checklist de manutenção e segurança do SaaS
 

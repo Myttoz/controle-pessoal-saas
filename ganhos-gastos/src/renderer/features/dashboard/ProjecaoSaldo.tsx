@@ -85,7 +85,7 @@ export function ProjecaoSaldo({ snapshot, config, mesSelecionado }: Props) {
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-semibold text-slate-200">Projeção de saldo</h2>
-          <p className="text-[11px] text-slate-500 hidden" title="Acumulado = saldo inicial + ganhos − gastos (Despesas − Recebido Lívia). Meses futuros já incluem lançamentos, parcelas e recorrentes cadastrados.">Acumulado = saldo inicial + ganhos − gastos (Despesas − Recebido Lívia). Meses futuros já incluem lançamentos, parcelas e recorrentes cadastrados.</p>
+          <p className="text-[11px] text-slate-500">Acumulado = saldo inicial + ganhos − gastos (Despesas − Recebido Lívia). Meses futuros já incluem lançamentos, parcelas e recorrentes cadastrados.</p>
         </div>
         <span className="text-xs text-slate-500">{snapshot.ano}</span>
       </div>

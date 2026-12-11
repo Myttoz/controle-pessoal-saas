@@ -255,7 +255,7 @@ export function GanhosPage() {
               )}
             </table>
           </div>
-          <p className="border-t border-slate-800 px-4 py-2.5 text-xs text-slate-600 hidden" title="* TOTAL GANHOS é recalculado pelo app a partir da base + 13º + férias + outros + freelance — TICKET, AJUDA DE CUSTO e HORA EXTRA são informativos e não entram na conta. FREELANCE vem dos Serviços lançados na aba Extras (mesmo mês); HORA EXTRA{' '} vem da soma dos plantões e do ponto eletrônico do mês.">* <strong>TOTAL GANHOS</strong> é recalculado pelo
+          <p className="border-t border-slate-800 px-4 py-2.5 text-xs text-slate-600" title="* TOTAL GANHOS é recalculado pelo app a partir da base + 13º + férias + outros + freelance — TICKET, AJUDA DE CUSTO e HORA EXTRA são informativos e não entram na conta. FREELANCE vem dos Serviços lançados na aba Extras (mesmo mês); HORA EXTRA vem da soma dos plantões e do ponto eletrônico do mês.">* <strong>TOTAL GANHOS</strong> é recalculado pelo
             app a partir da base + 13º + férias + outros + freelance — TICKET, AJUDA DE CUSTO e
             HORA EXTRA são informativos e não entram na conta. <strong>FREELANCE</strong> vem dos
             Serviços lançados na aba <strong>Extras</strong> (mesmo mês); <strong>HORA EXTRA</strong>{' '}

@@ -169,19 +169,19 @@ export function FormFerias({ registro, aoFechar }: Props) {
         <div>
           <p className="text-xs uppercase tracking-wide text-slate-500">Férias gozadas (+1/3)</p>
           <p className="text-lg font-semibold text-slate-100">{formatarMoeda(calc.valorFerias)}</p>
-          <p className="hidden text-xs text-slate-500" title="{estado.diasRetirados} dias · {formatarMoeda(calc.baseFerias)} + 1/3{' '}             {formatarMoeda(calc.tercoFerias)}">{estado.diasRetirados} dias · {formatarMoeda(calc.baseFerias)} + 1/3{' '}
+          <p className="text-xs text-slate-500">{estado.diasRetirados} dias · {formatarMoeda(calc.baseFerias)} + 1/3{' '}
             {formatarMoeda(calc.tercoFerias)}</p>
         </div>
         <div>
           <p className="text-xs uppercase tracking-wide text-slate-500">Abono vendidos (+1/3)</p>
           <p className="text-lg font-semibold text-slate-100">{formatarMoeda(calc.valorAbono)}</p>
-          <p className="hidden text-xs text-slate-500" title="{estado.diasVendidos} dias · {formatarMoeda(calc.baseAbono)} + 1/3{' '}             {formatarMoeda(calc.tercoAbono)}">{estado.diasVendidos} dias · {formatarMoeda(calc.baseAbono)} + 1/3{' '}
+          <p className="text-xs text-slate-500">{estado.diasVendidos} dias · {formatarMoeda(calc.baseAbono)} + 1/3{' '}
             {formatarMoeda(calc.tercoAbono)}</p>
         </div>
         <div>
           <p className="text-xs uppercase tracking-wide text-slate-500">Total a receber</p>
           <p className="text-lg font-semibold text-emerald-300">{formatarMoeda(calc.total)}</p>
-          <p className="hidden text-xs text-slate-500" title={`Diária ${formatarMoeda(calc.diaria)}`}>Diária</p>
+          <p className="text-xs text-slate-500" title={`Diária ${formatarMoeda(calc.diaria)}`}>Diária</p>
         </div>
       </div>
 

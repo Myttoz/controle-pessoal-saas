@@ -83,7 +83,7 @@ export function DespesasProximoMes({
         <h3 className="text-[12px] font-semibold uppercase tracking-wider text-sky-200">
           Conferência {NOMES_MESES[mes]}
         </h3>
-        <p className="max-w-[28rem] text-right text-[10px] leading-tight text-sky-400/60 hidden" title="Planejamento manual — não entra em nenhum cálculo automático. Total = Fatura cartão + Despesas Pix − Recebido Lívia.">Total = Fatura + Pix − Lívia</p>
+        <p className="max-w-[28rem] text-right text-[10px] leading-tight text-sky-400/60" title="Planejamento manual — não entra em nenhum cálculo automático. Total = Fatura cartão + Despesas Pix − Recebido Lívia.">Total = Fatura + Pix − Lívia</p>
       </header>
 
       {/* ------- campos (compactos) ------- */}

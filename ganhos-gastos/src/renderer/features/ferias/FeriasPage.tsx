@@ -93,8 +93,7 @@ export function FeriasPage() {
               const saldo = 30 - usados;
               return (
                 <div key={periodo} className="rounded-lg border border-slate-800 bg-slate-950/40 p-3">
-                  <p className="text-sm font-medium text-slate-200">{periodo}</p>
-                  <p className="hidden text-xs text-slate-500" title={`${gozados} gozados + ${vendidos} vendidos = ${usados} de 30 dias · ${saldo} restantes`}>Cálculo do saldo</p>
+                  <p className="text-sm font-medium text-slate-200" title={`${gozados} gozados + ${vendidos} vendidos = ${usados} de 30 dias · ${saldo} restantes`}>{periodo}</p>
                   <p className="mt-1 text-[11px] font-semibold">
                     {aGozar ? (
                       <span className="text-amber-400">Status: Férias a gozar</span>
@@ -112,8 +111,7 @@ export function FeriasPage() {
         </section>
       )}
 
-      <div className="flex items-center justify-between gap-3">
-        <p className="hidden text-xs text-slate-500" title="O valor é calculado a partir do salário bruto: férias gozadas + 1/3 constitucional e abono (dias vendidos) + 1/3.">Cálculo</p>
+      <div className="flex items-center justify-between gap-3" title="O valor é calculado a partir do salário bruto: férias gozadas + 1/3 constitucional e abono (dias vendidos) + 1/3.">
         <Botao variante="primario" icone={Plus} onClick={() => setModal({ modo: 'novo' })}>
           Nova retirada
         </Botao>

@@ -84,7 +84,6 @@ export function ConfigSalario() {
         {erro && <p className="pb-1 text-sm text-rose-400">{erro}</p>}
       </div>
 
-      <p className="hidden text-xs text-slate-500" title={`Cálculo: salário bruto ÷ ${HORAS_MES} h/mês. Hora 100% = ×2; Hora 50% = ×1,5; Férias = proporcional + 1/3.`}>Cálculo do salário</p>
     </div>
   );
 }

@@ -439,10 +439,9 @@ export function ImportacaoPage() {
             <section className="rounded-xl border border-violet-800/50 bg-violet-950/15 p-3">
               <div className="flex items-center gap-2">
                 <GitCompareArrows className="h-4 w-4 text-violet-300" />
-                <h3 className="text-sm font-semibold uppercase tracking-wider text-violet-200">Comparação por período</h3>
+                <h3 className="text-sm font-semibold uppercase tracking-wider text-violet-200" title="Comparando o CSV com os lançamentos do período. Valores negativos do CSV (pagamento de fatura/estorno) ficam fora da soma de gastos.">Comparação por período</h3>
                 <span className="text-xs text-slate-500" title="Mês selecionado no painel de gravação">{NOMES_MESES[imp.mesCmp]}/{ano}</span>
               </div>
-              <p className="hidden" title="Comparando o CSV com os lançamentos de {NOMES_MESES[imp.mesCmp]}/{ano}. Valores negativos do CSV (pagamento de fatura/estorno) ficam fora da soma de gastos.">Comparação por período</p>
 
               <div className="mt-2 grid gap-2 sm:grid-cols-4">
                 <Kpi titulo="CSV (positivos)" valor={formatarMoeda(comparacao.totalImportado)} detalhe={`${comparacao.qtdImportado} linha(s)`} />

@@ -69,7 +69,7 @@ function BlocoOpcoes({ campo }: { campo: Campo }) {
           <RotateCcw className="h-3 w-3" /> Restaurar
         </button>
       </div>
-      <p className="hidden text-xs text-slate-500" title="Renomear altera só o texto exibido; o valor salvo nos lançamentos continua o mesmo. Desmarcar Ativo oculta a opção dos formulários, sem apagar dados antigos.">Renomear altera só o rótulo; desmarcar oculta dos formulários.</p>
+      <p className="text-xs text-slate-500" title="Renomear altera só o texto exibido; o valor salvo nos lançamentos continua o mesmo. Desmarcar Ativo oculta a opção dos formulários, sem apagar dados antigos.">Renomear altera só o rótulo; desmarcar oculta dos formulários.</p>
 
       <div className="mt-3 flex flex-wrap gap-2">
         {linhas.map((o) => (

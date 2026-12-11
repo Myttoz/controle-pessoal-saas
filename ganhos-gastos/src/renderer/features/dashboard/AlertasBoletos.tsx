@@ -86,7 +86,7 @@ export function AlertasBoletos() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <CalendarClock className="h-4 w-4 text-amber-300" />
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-200">Alertas de vencimento (Boletos)</h3>
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-200" title="Apenas Forma de Pgto = Boleto, com data. Marque como pago para ocultar.">Alertas de vencimento (Boletos)</h3>
           <span className="text-xs text-slate-500">{escopoAno ? 'ano inteiro' : NOMES_MESES[mesSel]}</span>
         </div>
         <label className="flex items-center gap-2 text-xs text-slate-300">
@@ -94,7 +94,6 @@ export function AlertasBoletos() {
           Ver ano inteiro
         </label>
       </div>
-      <p className="mt-1 text-xs text-slate-400 hidden" title="Apenas Forma de Pgto = Boleto, com data. Marque como pago para ocultar.">Forma de Pgto = Boleto</p>
 
       {vencidos.length > 0 && (
         <div className="mt-3">

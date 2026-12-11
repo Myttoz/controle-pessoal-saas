@@ -237,7 +237,7 @@ export function ManutencaoPage() {
           />
         </Campo>
         {kmErro && <p className="pb-1 text-sm text-rose-400">{kmErro}</p>}
-        <p className="pb-1 text-xs text-slate-500 hidden" title="O status de cada manutenção é comparado com este valor (limiar de urgência: ≤ KM da próxima revisão ·           próximo: +1.000 km).">O status de cada manutenção é comparado com este valor (limiar de urgência: ≤ KM da próxima revisão ·
+        <p className="pb-1 text-xs text-slate-500" title="O status de cada manutenção é comparado com este valor (limiar de urgência: ≤ KM da próxima revisão · próximo: +1.000 km).">O status de cada manutenção é comparado com este valor (limiar de urgência: ≤ KM da próxima revisão ·
           próximo: +1.000 km).</p>
       </div>
 
