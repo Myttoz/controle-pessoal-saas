@@ -1,11 +1,8 @@
 name: Manter Supabase acordado (keep-alive)
 
-# O plano free do Supabase pausa o projeto após ~7 dias sem nenhuma
-# requisição. Este workflow faz um GET leve na API REST 2x por semana,
-# o que conta como atividade e evita a pausa.
-#
-# Roda às segundas e quintas, 06:00 UTC (03:00 de Brasília).
-# Também pode ser disparado manualmente em Actions → Run workflow.
+# O plano free do Supabase pausa o projeto após ~7 dias sem requisição.
+# Este ping leve roda 2x por semana (seg e qui, 06:00 UTC) para evitar a pausa.
+# Também pode ser disparado manualmente em Actions > Run workflow.
 on:
   schedule:
     - cron: '0 6 * * 1,4'
@@ -18,21 +15,26 @@ jobs:
   ping:
     name: Ping na API do Supabase
     runs-on: ubuntu-latest
+    timeout-minutes: 2
     steps:
       - name: Requisição leve na REST API
         env:
-          # A chave "publishable/anon" é pública por design (vai no site).
-          # A proteção dos dados é feita por RLS. Pode trocar por secrets.
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://srojhhwpwfjbotuphoxq.supabase.co' }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || 'sb_publishable_kcVOc7NhsDkX2Z09f-QR8A_nVrG4Yty' }}
+          # A chave anon/publishable é pública por design (vai no bundle do site);
+          # a proteção dos dados é feita por RLS. Nunca usar service_role aqui.
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://srojhhwpwfjbotuphoxq.supabase.co' }}
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'sb_publishable_kcVOc7NhsDkX2Z09f-QR8A_nVrG4Yty' }}
         run: |
-          status=$(curl -sS -o /dev/null -w "%{http_code}" \
+          set -euo pipefail
+          status=$(curl -sS -o /tmp/supabase-keepalive.out -w "%{http_code}" \
             -H "apikey: ${SUPABASE_ANON_KEY}" \
             -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
-            "${SUPABASE_URL}/rest/v1/anos?select=id&limit=1")
+            "${SUPABASE_URL}/rest/v1/lancamentos?select=id&limit=1")
           echo "Supabase respondeu HTTP ${status}"
-          # 2xx/4xx = a API foi atingida (projeto acordado). Só falha em 5xx ou erro de rede.
-          if [ "${status}" -ge 500 ]; then
+          # 2xx/4xx = API atingida (projeto acordado). 200 com [] é normal (RLS).
+          # Só falha em 5xx (erro do servidor) ou falha de rede.
+          if [ "${status}" -ge 500 ] || [ "${status}" -eq 000 ]; then
             echo "Falha ao contatar o Supabase (HTTP ${status})."
+            echo "Resposta:"
+            cat /tmp/supabase-keepalive.out || true
             exit 1
           fi
