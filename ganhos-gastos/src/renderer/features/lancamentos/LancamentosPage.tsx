@@ -8,7 +8,7 @@ import { MesTabs } from '@/components/MesTabs';
 import { Modal } from '@/components/Modal';
 import { formatarMoeda, nomeFormaPgto, arredondar2 } from '@/lib/formatar';
 import { sugestoesDescricoes, sugestoesObservacoes } from '@/lib/sugestoes';
-import { calcularRestantePagamento, gastosProximoMes } from '@/lib/resumo';
+import { calcularRestantePagamento, gastosProximoMesReal } from '@/lib/resumo';
 import { DespesasProximoMes } from './DespesasProximoMes';
 import type { ReactNode } from 'react';
 import { resumirDivisao } from '@/lib/divisao';
@@ -127,8 +127,8 @@ export function LancamentosPage() {
     'QUEM PAGA': opcoesQuem,
   };
 
-  // ---- Gastos do próximo mês (somente Fatura futura) ----
-  const gastosProximoMesValor = gastosProximoMes(mesSnapshot?.registros ?? []);
+  // ---- Gastos do próximo mês (somente Fatura futura, já sem a parte da Lívia) ----
+  const gastosProximoMesValor = gastosProximoMesReal(mesSnapshot?.registros ?? []);
 
   // Restante a pagar no mês — nova regra:
   //   Total Ganho(M) − Fatura futura(M−1) + Recebo Lívia(M−1) − PIX(M)
@@ -245,7 +245,7 @@ export function LancamentosPage() {
             </span>
             <span
               className="text-slate-400"
-              title="Soma dos lançamentos marcados como 'Fatura futura' — quanto desta despesa só aparecerá no mês seguinte"
+              title="Fatura futura do mês menos a parte da Lívia (Dividido 50/50 ÷ 2 + Livia) — o que realmente sai do meu bolso no mês seguinte"
             >
               Gastos próximo mês:{' '}
               <span className="font-semibold text-violet-300">

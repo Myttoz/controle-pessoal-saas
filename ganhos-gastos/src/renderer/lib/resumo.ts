@@ -8,7 +8,7 @@
  *
  * Salário vem do snapshot (aba Ganhos), igual às outras áreas.
  */
-import type { LinhaSalario, Registro, SiglaMes, SnapshotAno } from '@/types/api-types';
+import type { LancamentoMensal, LinhaSalario, Registro, SiglaMes, SnapshotAno } from '@/types/api-types';
 import type { ConfigLocal } from '@/types/dados-locais';
 import { arredondar2 } from '@/lib/formatar';
 import { resumirDivisao } from '@/lib/divisao';
@@ -198,7 +198,7 @@ export function calcularRestantePagamento(
 }
 
 /** Soma dos valores lançados como 'Fatura futura' no mês (= "Gastos próximo mês"). */
-export function gastosProximoMes(registros: Registro<import('@/types/api-types').LancamentoMensal>[]): number {
+export function gastosProximoMes(registros: Registro<LancamentoMensal>[]): number {
   return arredondar2(
     registros.reduce(
       (soma, r) =>
@@ -206,4 +206,14 @@ export function gastosProximoMes(registros: Registro<import('@/types/api-types')
       0,
     ),
   );
+}
+
+/**
+ * "Gastos próximo mês" já descontado da parte da Lívia.
+ * Usado no rodapé da tabela: o que realmente sai do meu bolso.
+ * A versão bruta (`gastosProximoMes`) continua sendo usada pelo
+ * "Restante a pagar", onde a Lívia é somada separadamente.
+ */
+export function gastosProximoMesReal(registros: Registro<LancamentoMensal>[]): number {
+  return resumirDivisao(registros.filter((r) => r.dados.TIPO === 'Fatura futura')).totalReal;
 }
