@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Campo, EntradaMoeda } from './Campos';
 import { formatarMoeda } from '@/lib/formatar';
-import { HORAS_MES } from '@/lib/calculos';
+import { divisorHorasMes, hojeISO } from '@/lib/calculos';
 import { useStoreLocal } from '@/store/storeLocal';
 
 /**
  * Painel de configuração do SALÁRIO BRUTO — base de todos os cálculos de
  * hora extra e férias. Editável inline; salva automaticamente (nuvem via Supabase).
- * Mostra o valor de hora derivado (bruto ÷ 220) para conferência.
+ * Mostra o valor de hora derivado (bruto ÷ divisor vigente) para conferência.
+ * O divisor muda por data do lançamento: ÷220 até 15/12/2026, ÷210 de
+ * 16/12/2026 (42 h/sem) e ÷200 de 16/12/2027 (40 h/sem).
  */
 export function ConfigSalario() {
   const salarioBruto = useStoreLocal((s) => s.dados.config.salarioBruto);
@@ -39,14 +41,15 @@ export function ConfigSalario() {
 
   const brutoBase =
     texto.trim() === '' ? 0 : Math.round((Number(texto) / 100) * 100) / 100;
-  const valorHora = brutoBase > 0 ? brutoBase / HORAS_MES : 0;
+  const divisorAtual = divisorHorasMes(hojeISO());
+  const valorHora = brutoBase > 0 ? brutoBase / divisorAtual : 0;
   const valorHora50 = valorHora * 1.5;
   const valorHora100 = valorHora * 2;
 
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3">
       <div className="flex flex-wrap items-end gap-4">
-        <div title={`Cálculo: salário bruto ÷ ${HORAS_MES} h/mês (44 h/semana, padrão CLT). Hora extra a 100% = hora × 2 · Hora a 50% (plantão) = hora × 1,5 · Férias = valor proporcional + 1/3 constitucional.`}>
+        <div title={`Cálculo: salário bruto ÷ divisor da data do lançamento (até 15/12/2026 ÷ 220 · 16/12/2026 a 15/12/2027 ÷ 210 · de 16/12/2027 ÷ 200). Os valores ao lado usam o divisor vigente (${divisorAtual}). Hora extra a 100% = hora × 2 · Hora a 50% (plantão/ponto) = hora × 1,5 · Férias = salário ÷ 30 + 1/3 constitucional.`}>
         <Campo rotulo="Salário bruto mensal (R$)" className="w-52">
           <EntradaMoeda
             value={texto}
@@ -64,7 +67,7 @@ export function ConfigSalario() {
           <IndicadorHora
             rotulo="Valor da hora"
             valor={valorHora}
-            detalhe={`${HORAS_MES} h/mês`}
+            detalhe={`${divisorAtual} h/mês · vigente`}
             tom="slate"
           />
           <IndicadorHora

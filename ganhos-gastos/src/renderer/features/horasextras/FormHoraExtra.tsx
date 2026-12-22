@@ -219,7 +219,7 @@ export function FormHoraExtra({ registro, aoFechar }: Props) {
         <div>
           <p className="text-xs uppercase tracking-wide text-slate-500">Total do dia</p>
           <p className="text-lg font-semibold text-emerald-300">{formatarMoeda(previa.total)}</p>
-          <p className="text-xs text-slate-500">Hora = {formatarMoeda(previa.valorHora)}</p>
+          <p className="text-xs text-slate-500" title="Divisor mensal conforme a data do plantão: até 15/12/2026 ÷ 220 · de 16/12/2026 ÷ 210 · de 16/12/2027 ÷ 200">Hora = {formatarMoeda(previa.valorHora)} (÷{previa.divisorHorasMes})</p>
         </div>
       </div>
     </Modal>

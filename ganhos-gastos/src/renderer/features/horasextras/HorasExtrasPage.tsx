@@ -20,7 +20,14 @@ import { SelecaoTodos } from '@/components/SelecaoTodos';
 import { EstadoVazio } from '@/components/Estados';
 import { Modal } from '@/components/Modal';
 import { formatarData, formatarMoeda, hojeISO } from '@/lib/formatar';
-import { HORAS_MES, agruparPorMes, arred, calcularHoraExtra, type TotalMes } from '@/lib/calculos';
+import {
+  agruparPorMes,
+  arred,
+  calcularHoraExtra,
+  divisorHorasMesChaveMensal,
+  valorHoraExtra50,
+  type TotalMes,
+} from '@/lib/calculos';
 import { EntradaHoras } from '@/components/Campos';
 import { usePedidoNovo } from '@/hooks/usePedidoNovo';
 import { useStoreAno } from '@/store/storeAno';
@@ -51,10 +58,26 @@ const MESES_CURTO = [
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
 ];
 
-/** Valor em R$ das horas extras (a 50%) do ponto eletrônico. */
-function valorPonto(horas: number, salarioBruto: number): number {
+/** Meses de virada de jornada: dá para dividir o ponto em até dia 15 / a partir do dia 16. */
+const MESES_TRANSICAO_PONTO = ['2026-12', '2027-12'] as const;
+type PeriodoPonto = 'mes' | 'ate15' | 'apos16';
+
+/** Chave gravada no ponto eletrônico conforme o período escolhido. */
+function chavePonto(mes: string, periodo: PeriodoPonto): string {
+  return periodo === 'mes' ? mes : `${mes}-${periodo}`;
+}
+
+/** Sufixo legível da chave dividida do ponto ('' para o mês inteiro). */
+function rotuloPeriodoPonto(chave: string): string {
+  if (chave.endsWith('-ate15')) return ' (até dia 15)';
+  if (chave.endsWith('-apos16')) return ' (a partir do dia 16)';
+  return '';
+}
+
+/** Valor em R$ das horas extras (a 50%) do ponto eletrônico, com o divisor do período. */
+function valorPonto(horas: number, salarioBruto: number, chaveMes: string): number {
   if (salarioBruto <= 0) return 0;
-  return arred(horas * (salarioBruto / HORAS_MES) * 1.5);
+  return arred(horas * valorHoraExtra50(salarioBruto, chaveMes));
 }
 
 /** "2026-11" → "Novembro 2026" */
@@ -103,7 +126,7 @@ function TabelaPontoEletronico({
   if (entradas.length === 0) return null;
 
   const totalHoras = entradas.reduce((s, [, h]) => s + (Number(h) || 0), 0);
-  const totalValor = entradas.reduce((s, [, h]) => s + valorPonto(Number(h) || 0, salarioBruto), 0);
+  const totalValor = entradas.reduce((s, [chave, h]) => s + valorPonto(Number(h) || 0, salarioBruto, chave), 0);
 
   return (
     <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900/60">
@@ -146,12 +169,12 @@ function TabelaPontoEletronico({
                     {selecionados.includes(chave) ? <CheckCircle2 className="h-4 w-4 text-sky-400" /> : <Circle className="h-4 w-4 text-slate-500 hover:text-slate-300" />}
                   </button>
                 </td>
-                <td colSpan={2} className="px-4 py-2.5 font-medium text-slate-300">{rotuloMes(chave)}</td>
+                <td colSpan={2} className="px-4 py-2.5 font-medium text-slate-300">{rotuloMes(chave)}{rotuloPeriodoPonto(chave)}</td>
                 <td className="px-4 py-2.5 text-right tabular-nums text-slate-300">
                   {Number(horas).toFixed(2).replace('.', ',')} h
                 </td>
-                <td colSpan={4} className="px-4 py-2.5 text-right font-semibold tabular-nums text-sky-300">
-                  {formatarMoeda(valorPonto(Number(horas) || 0, salarioBruto))}
+                <td colSpan={4} className="px-4 py-2.5 text-right font-semibold tabular-nums text-sky-300" title={`Divisor ÷${divisorHorasMesChaveMensal(chave)} h/mês neste período`}>
+                  {formatarMoeda(valorPonto(Number(horas) || 0, salarioBruto, chave))}
                 </td>
                 <td className="px-4 py-2.5">
                   <div className="flex items-center justify-end">
@@ -186,25 +209,39 @@ function LinhaPontoEletronico() {
     ponto[hojeMes] != null ? String(Math.round(ponto[hojeMes] * 100)) : '',
   );
   const [lancado, setLancado] = useState(false);
+  const [periodo, setPeriodo] = useState<PeriodoPonto>('mes');
+  const chaveAtual = chavePonto(mes, periodo);
+  const ehTransicao = (MESES_TRANSICAO_PONTO as readonly string[]).includes(mes);
 
-  // troca de mês: recarrega o valor salvo daquele mês
+  const carregarHoras = (chave: string) =>
+    ponto[chave] != null ? String(Math.round(ponto[chave] * 100)) : '';
+
+  // troca de mês: recarrega o valor salvo daquele mês (mês inteiro)
   const aoTrocarMes = (novoMes: string) => {
     setMes(novoMes);
-    setHorasDigitos(ponto[novoMes] != null ? String(Math.round(ponto[novoMes] * 100)) : '');
+    setPeriodo('mes');
+    setHorasDigitos(carregarHoras(novoMes));
     setLancado(false);
   };
 
-  const hora50 = salarioBruto > 0 ? (salarioBruto / HORAS_MES) * 1.5 : 0;
+  // mês de virada: permite lançar separado antes/depois do dia 16
+  const aoTrocarPeriodo = (novoPeriodo: PeriodoPonto) => {
+    setPeriodo(novoPeriodo);
+    setHorasDigitos(carregarHoras(chavePonto(mes, novoPeriodo)));
+    setLancado(false);
+  };
+
+  const hora50 = valorHoraExtra50(salarioBruto, chaveAtual);
   const horasNum = horasDigitos === '' ? 0 : Number(horasDigitos) / 100;
   const valor = arred(horasNum * hora50);
-  const salvo = ponto[mes] != null;
+  const salvo = ponto[chaveAtual] != null;
 
   const lancandoRef = useRef(false);
   const timerLancado = useRef<number | null>(null);
   const lancar = () => {
     if (lancandoRef.current) return;
     lancandoRef.current = true;
-    setPonto(mes, horasDigitos === '' || horasNum <= 0 ? null : horasNum);
+    setPonto(chaveAtual, horasDigitos === '' || horasNum <= 0 ? null : horasNum);
     setLancado(true);
     if (timerLancado.current != null) window.clearTimeout(timerLancado.current);
     timerLancado.current = window.setTimeout(() => { setLancado(false); lancandoRef.current = false; }, 1500);
@@ -234,6 +271,21 @@ function LinhaPontoEletronico() {
           className="appearance-none rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100 focus:border-sky-500 focus:outline-none [color-scheme:dark]"
         />
       </label>
+
+      {ehTransicao && (
+        <label className="flex items-center gap-1.5 text-xs text-slate-400" title="Mês de virada da jornada: lance separado para cada divisor (até 15 ÷220/210 · a partir do dia 16 ÷210/200)">
+          Período
+          <select
+            value={periodo}
+            onChange={(e) => aoTrocarPeriodo(e.target.value as PeriodoPonto)}
+            className="appearance-none rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100 focus:border-sky-500 focus:outline-none"
+          >
+            <option value="mes">Mês inteiro</option>
+            <option value="ate15">Até dia 15</option>
+            <option value="apos16">A partir do dia 16</option>
+          </select>
+        </label>
+      )}
 
       <label className="flex items-center gap-1.5 text-xs text-slate-400">
         Horas extras
@@ -277,7 +329,7 @@ function LinhaPontoEletronico() {
         <button
           type="button"
           onClick={() => {
-            setPonto(mes, null);
+            setPonto(chaveAtual, null);
             setHorasDigitos('');
             setLancado(false);
           }}
@@ -361,25 +413,26 @@ export function HorasExtrasPage() {
   const porMes = useMemo<TotalMes[]>(() => {
     const mapa = new Map<string, TotalMes>();
     for (const m of porMesBase) mapa.set(m.chave, { ...m });
-    const hora50 = salarioBruto > 0 ? (salarioBruto / HORAS_MES) * 1.5 : 0;
-    if (hora50 > 0) {
+    if (salarioBruto > 0) {
       for (const [chave, horas] of Object.entries(pontoEletronico)) {
         if (!Number.isFinite(horas) || horas <= 0) continue;
         if (anoSelecionado && !chave.startsWith(String(anoSelecionado))) continue;
-        const v = arred(horas * hora50);
-        const atual = mapa.get(chave);
+        // Divisor por período (DEZ/2026 dividido entra no mesmo mês do gráfico)
+        const v = arred(horas * valorHoraExtra50(salarioBruto, chave));
+        const chaveMes = chave.slice(0, 7);
+        const atual = mapa.get(chaveMes);
         if (atual) {
-          mapa.set(chave, {
+          mapa.set(chaveMes, {
             ...atual,
             valor50: arred(atual.valor50 + v),
             total: arred(atual.total + v),
             horas50: arred(atual.horas50 + horas),
           });
         } else {
-          const [anoChave, mesNum] = chave.split('-');
+          const [anoChave, mesNum] = chaveMes.split('-');
           const nome = MESES_CURTO[Number(mesNum) - 1] ?? mesNum;
-          mapa.set(chave, {
-            chave,
+          mapa.set(chaveMes, {
+            chave: chaveMes,
             rotulo: `${nome.slice(0, 3)}/${anoChave}`,
             total: v,
             valor100: 0,

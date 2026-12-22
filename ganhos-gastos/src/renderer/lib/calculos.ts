@@ -7,10 +7,13 @@
  *  HORA EXTRA (aba "Hora Extra"):
  *     HORA 100% = (SAÍDA − ENTRADA) − (ALMOÇO FIM − ALMOÇO INÍCIO)
  *     HORA 50%  = FIM PLANTÃO − SAÍDA            (máx. 0)
- *     valorHora = salárioBruto / 220             (220 h/mês = 44 h/sem CLT)
+ *     valorHora = salárioBruto / divisor da data (ver divisorHorasMes):
+ *       até 15/12/2026 ÷ 220 (44 h/sem) ·
+ *       16/12/2026 a 15/12/2027 ÷ 210 (42 h/sem, escala 5×2) ·
+ *       de 16/12/2027 ÷ 200 (40 h/sem)
  *     R$ 100%   = HORA 100% × valorHora × 2      (adicional de 100%)
  *     R$ 50%    = HORA 50%  × valorHora × 1,5    (adicional de 50%)
- *     (confere com a planilha: bruto ≈ 2830 → 25,73 e 19,30)
+ *     (confere com a planilha: bruto ≈ 2830 → 25,73 e 19,30 no divisor 220)
  *
  *  FÉRIAS (aba "Férias"):
  *     período aquisitivo fixo Abril/AAAA − Abril/AAAA+1
@@ -31,8 +34,52 @@
  *              OK      caso contrário
  */
 
-/** Horas padrão mensais para converter salário bruto em valor de hora (CLT 44h/sem). */
+/** Início da jornada de 42 h/semana (escala 5×2): divisor passa de 220 para 210. */
+export const CORTE_JORNADA_42H = '2026-12-16';
+/** Início da jornada de 40 h/semana: divisor passa de 210 para 200. */
+export const CORTE_JORNADA_40H = '2027-12-16';
+/** Divisor legado (44 h/sem), válido até 15/12/2026. Mantido para compatibilidade. */
 export const HORAS_MES = 220;
+/** Divisor da jornada de 42 h/semana (16/12/2026 a 15/12/2027). */
+export const HORAS_MES_42H = 210;
+/** Divisor da jornada de 40 h/semana (de 16/12/2027 em diante). */
+export const HORAS_MES_40H = 200;
+
+/**
+ * Divisor mensal do salário-hora conforme a DATA do lançamento.
+ * Aceita data completa ("AAAA-MM-DD") ou chave mensal ("AAAA-MM"):
+ * no mês da virada, a chave mensal "AAAA-MM" ainda usa o divisor antigo
+ * (comparação lexicográfica), pois o mês inteiro não é só do regime novo.
+ * Sem data, usa o divisor vigente hoje.
+ */
+export function divisorHorasMes(dataISO?: string | null): number {
+  const d = (dataISO ?? hojeISO()).trim();
+  if (d >= CORTE_JORNADA_40H) return HORAS_MES_40H;
+  if (d >= CORTE_JORNADA_42H) return HORAS_MES_42H;
+  return HORAS_MES;
+}
+
+/**
+ * Divisor para uma chave do ponto eletrônico ("AAAA-MM"), inclusive as
+ * chaves divididas do mês de virada: "AAAA-MM-ate15" (divisor antigo) e
+ * "AAAA-MM-apos16" (divisor novo). Sem sufixo, vale divisorHorasMes(chave).
+ */
+export function divisorHorasMesChaveMensal(chave?: string | null): number {
+  const c = (chave ?? '').trim();
+  if (c.endsWith('-ate15')) return divisorHorasMes(c.slice(0, 7));
+  if (c.endsWith('-apos16')) return divisorHorasMes(`${c.slice(0, 7)}-16`);
+  return divisorHorasMes(c || null);
+}
+
+/** Valor da hora normal (R$) para a data/período informado, sem arredondar. */
+export function valorHoraNormal(salarioBruto: number, referencia?: string | null): number {
+  return (Number(salarioBruto) || 0) / divisorHorasMesChaveMensal(referencia);
+}
+
+/** Valor da hora extra a 50% (R$) para a data/período informado, sem arredondar. */
+export function valorHoraExtra50(salarioBruto: number, referencia?: string | null): number {
+  return valorHoraNormal(salarioBruto, referencia) * 1.5;
+}
 /** Dias de férias por período aquisitivo. */
 export const DIAS_FERIAS_PERIODO = 30;
 /** Máximo de dias vendidos (abono pecuniário) — 1/3 de 30 dias. */
@@ -66,6 +113,8 @@ export function horasEntre(inicio: string, fim: string): number {
 
 export interface CalculoHoraExtra {
   valorHora: number;
+  /** Divisor mensal aplicado (220/210/200 conforme a data do registro). */
+  divisorHorasMes: number;
   horas100: number;
   horas50: number;
   valor100: number;
@@ -77,6 +126,8 @@ export interface CalculoHoraExtra {
 
 export function calcularHoraExtra(
   r: {
+    /** Data do plantão ("AAAA-MM-DD") — define o divisor (220 até 15/12/2026; 210 de 16/12/2026). */
+    data?: string;
     chegada: string;
     almocoInicio: string;
     almocoFim: string;
@@ -85,7 +136,8 @@ export function calcularHoraExtra(
   },
   salarioBruto: number,
 ): CalculoHoraExtra {
-  const valorHora = (Number(salarioBruto) || 0) / HORAS_MES;
+  const divisor = divisorHorasMes(r.data);
+  const valorHora = (Number(salarioBruto) || 0) / divisor;
 
   const temAlmoco = !!r.almocoInicio && !!r.almocoFim;
   const bruto100 = horasEntre(r.chegada, r.saidaEmpresa) - (temAlmoco ? horasEntre(r.almocoInicio, r.almocoFim) : 0);
@@ -99,6 +151,7 @@ export function calcularHoraExtra(
 
   return {
     valorHora,
+    divisorHorasMes: divisor,
     horas100,
     horas50,
     valor100,
@@ -362,7 +415,6 @@ export function horaExtraPorMes(
   salarioBruto: number,
 ): Map<number, number> {
   const mapa = new Map<number, number>();
-  const hora50 = salarioBruto > 0 ? (salarioBruto / HORAS_MES) * 1.5 : 0;
 
   for (const r of registros) {
     const iso = r?.data ?? '';
@@ -373,13 +425,15 @@ export function horaExtraPorMes(
     mapa.set(m, arred((mapa.get(m) ?? 0) + c.total));
   }
 
-  if (hora50 > 0 && pontoEletronico) {
+  if (salarioBruto > 0 && pontoEletronico) {
     for (const [chave, horas] of Object.entries(pontoEletronico)) {
       if (!chave.startsWith(String(ano))) continue;
       const hrs = Number(horas);
       if (!Number.isFinite(hrs) || hrs <= 0) continue;
       const m = Number(chave.slice(5, 7));
       if (!m || m < 1 || m > 12) continue;
+      // Divisor por período: DEZ/2026 inteiro ÷ 220; "2026-12-apos16" ÷ 210.
+      const hora50 = valorHoraExtra50(salarioBruto, chave);
       mapa.set(m, arred((mapa.get(m) ?? 0) + hrs * hora50));
     }
   }
