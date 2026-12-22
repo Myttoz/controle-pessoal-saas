@@ -37,7 +37,7 @@ function Num({
 }
 
 const DICA_CALCULADA = 'Calculado automaticamente pelos Serviços (aba Extras) — não editável';
-const DICA_HORA_AUTO = 'Calculado pelos plantões + ponto eletrônico do mês (sempre a 50%)';
+const DICA_HORA_AUTO = 'Calculado pelos plantões (CCT sábado/domingo + excedente a 100% + sobre aviso a 50%) + ponto eletrônico do mês (a 100%)';
 const DICA_INFORMATIVA = 'Coluna informativa — não entra no cálculo do salário';
 const DICA_TOTAL_APP = 'Recalculado pelo app — o TICKET (informativo) não entra';
 
@@ -73,6 +73,8 @@ export function GanhosPage() {
   const horasExtras = useStoreLocal((s) => s.dados.horasExtras);
   const pontoEletronico = useStoreLocal((s) => s.dados.config.pontoEletronico);
   const salarioBruto = useStoreLocal((s) => s.dados.config.salarioBruto);
+  const cctSabado = useStoreLocal((s) => s.dados.config.cctSabado ?? 135);
+  const cctDomingo = useStoreLocal((s) => s.dados.config.cctDomingo ?? 190);
 
   const [abaInterna, setAbaInterna] = useState<AbaInterna>('salario');
 
@@ -90,9 +92,9 @@ export function GanhosPage() {
   const horaExtraMes = useMemo(
     () =>
       snapshot
-        ? horaExtraPorMes(snapshot.ano, horasExtras, pontoEletronico, salarioBruto)
+        ? horaExtraPorMes(snapshot.ano, horasExtras, pontoEletronico, salarioBruto, { cctSabado, cctDomingo })
         : new Map<number, number>(),
-    [snapshot, horasExtras, pontoEletronico, salarioBruto],
+    [snapshot, horasExtras, pontoEletronico, salarioBruto, cctSabado, cctDomingo],
   );
 
   const horaExtraDe = (mes: string): number => {

@@ -51,6 +51,10 @@ export interface LembreteFixo {
 export interface ConfigLocal {
   /** Salário bruto mensal (R$). Base de todos os cálculos de hora extra e férias. */
   salarioBruto: number;
+  /** Valor fixo do Acordo CCT por sábado trabalhado (R$). Padrão 135. */
+  cctSabado?: number;
+  /** Valor fixo do Acordo CCT por domingo trabalhado (R$). Padrão 190. */
+  cctDomingo?: number;
   /** Quilometragem atual do veículo (usada no status da manutenção). */
   kmAtual: number;
   /** Saldo do caixa no início de cada ano (ex.: "2026": 10000). */
@@ -58,7 +62,7 @@ export interface ConfigLocal {
   /** Resumo manual por mês, com chave "AAAA-MM" (ex.: "2026-01"). */
   resumoMes?: Record<string, ResumoMesConfig>;
   /**
-   * Total de horas extras (a 50%) informado manualmente pelo ponto
+   * Total de horas extras (a 100%) informado manualmente pelo ponto
    * eletrônico, com chave "AAAA-MM" (ex.: "2026-11": 12.5).
    * Entra no gráfico de ganhos por mês para o mês correspondente.
    */
@@ -182,6 +186,8 @@ export interface DadosLocais {
 
 export const CONFIG_PADRAO: ConfigLocal = {
   salarioBruto: 0,
+  cctSabado: 135,
+  cctDomingo: 190,
   kmAtual: 0,
   saldoInicial: {},
   resumoMes: {},

@@ -70,10 +70,12 @@ export function FormSalario({
   const horasExtras = useStoreLocal((s) => s.dados.horasExtras);
   const pontoEletronico = useStoreLocal((s) => s.dados.config.pontoEletronico);
   const salarioBruto = useStoreLocal((s) => s.dados.config.salarioBruto);
+  const cctSabado = useStoreLocal((s) => s.dados.config.cctSabado ?? 135);
+  const cctDomingo = useStoreLocal((s) => s.dados.config.cctDomingo ?? 190);
   const horaExtra = (() => {
     if (ano == null) return 0;
     const idx = SIGLAS.indexOf(registro.dados['MÊS']);
-    return idx >= 0 ? horaExtraPorMes(ano, horasExtras, pontoEletronico, salarioBruto).get(idx + 1) ?? 0 : 0;
+    return idx >= 0 ? horaExtraPorMes(ano, horasExtras, pontoEletronico, salarioBruto, { cctSabado, cctDomingo }).get(idx + 1) ?? 0 : 0;
   })();
 
   const enviar = async () => {
@@ -135,7 +137,7 @@ export function FormSalario({
 
         <Campo
           rotulo="Hora extra (info)"
-          dica="Calculada automaticamente: plantões do mês + ponto eletrônico (sempre a 50%). Não entra no cálculo do salário."
+          dica="Calculada automaticamente pelo app. Não entra no cálculo do salário."
         >
           <input
             type="text"
@@ -157,8 +159,8 @@ export function FormSalario({
 
       {erros && <p className="mt-3 text-sm text-rose-400">{erros}</p>}
 
-      <p className="mt-4 rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-500" title="O TICKET e a HORA EXTRA (info) são informativos: a hora extra é calculada automaticamente (plantões + ponto eletrônico do mês, sempre a 50%) e não entra no TOTAL GANHOS. A coluna FREELANCE vem dos Serviços lançados na aba Extras (mesmo mês) e também não é editada.">O <strong>TICKET</strong> e a <strong>HORA EXTRA (info)</strong> são informativos: a hora
-        extra é calculada automaticamente (plantões + ponto eletrônico do mês, sempre a 50%) e não
+      <p className="mt-4 rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-500" title="O TICKET e a HORA EXTRA (info) são informativos: a hora extra é calculada automaticamente (plantões com CCT do fim de semana + ponto eletrônico do mês a 100%) e não entra no TOTAL GANHOS. A coluna FREELANCE vem dos Serviços lançados na aba Extras (mesmo mês) e também não é editada.">O <strong>TICKET</strong> e a <strong>HORA EXTRA (info)</strong> são informativos: a hora
+        extra é calculada automaticamente (plantões com CCT do fim de semana + ponto eletrônico do mês a 100%) e não
         entra no TOTAL GANHOS. A coluna <strong>FREELANCE</strong> vem dos
         Serviços lançados na aba <strong>Extras</strong> (mesmo mês) e também não é editada.</p>
     </Modal>

@@ -25,7 +25,7 @@ import {
   arred,
   calcularHoraExtra,
   divisorHorasMesChaveMensal,
-  valorHoraExtra50,
+  valorHoraNormal,
   type TotalMes,
 } from '@/lib/calculos';
 import { EntradaHoras } from '@/components/Campos';
@@ -50,6 +50,7 @@ interface LinhaTabela {
   h50: number;
   v100: number;
   v50: number;
+  vCct: number;
   total: number;
 }
 
@@ -74,10 +75,10 @@ function rotuloPeriodoPonto(chave: string): string {
   return '';
 }
 
-/** Valor em R$ das horas extras (a 50%) do ponto eletrônico, com o divisor do período. */
+/** Valor em R$ do ponto eletrônico (hora extra em dia útil, sempre a 100%), com o divisor do período. */
 function valorPonto(horas: number, salarioBruto: number, chaveMes: string): number {
   if (salarioBruto <= 0) return 0;
-  return arred(horas * valorHoraExtra50(salarioBruto, chaveMes));
+  return arred(horas * valorHoraNormal(salarioBruto, chaveMes) * 2);
 }
 
 /** "2026-11" → "Novembro 2026" */
@@ -89,13 +90,13 @@ function rotuloMes(chave: string): string {
 
 /**
  * LINHA "PONTO ELETRÔNICO" — primeira linha, logo acima da tabela.
- * O usuário informa o mês e o total de horas extras do ponto (a 50%),
+ * O usuário informa o mês e o total de horas extras do ponto (a 100%),
  * digitado manualmente; o valor em R$ é calculado na hora e entra no
  * gráfico de ganhos por mês.
  */
 /**
  * Tabela "Lançamentos do ponto eletrônico" — listagem mês a mês do que foi
- * lançado manualmente (sempre a 50%). Fica logo abaixo da linha de lançamento.
+ * lançado manualmente (sempre a 100%). Fica logo abaixo da linha de lançamento.
  */
 function TabelaPontoEletronico({
   ano,
@@ -311,9 +312,9 @@ function LinhaPontoEletronico() {
     setLancado(false);
   };
 
-  const hora50 = valorHoraExtra50(salarioBruto, chaveAtual);
+  const taxa100 = valorHoraNormal(salarioBruto, chaveAtual) * 2;
   const horasNum = horasDigitos === '' ? 0 : Number(horasDigitos) / 100;
-  const valor = arred(horasNum * hora50);
+  const valor = arred(horasNum * taxa100);
   const salvo = ponto[chaveAtual] != null;
 
   const lancandoRef = useRef(false);
@@ -337,7 +338,7 @@ function LinhaPontoEletronico() {
             Ponto eletrônico
           </span>
           <span className="block text-[10px] text-slate-500">
-            total de HE do mês · sempre a 50%
+            total de HE do mês · sempre a 100%
           </span>
         </span>
       </span>
@@ -387,7 +388,7 @@ function LinhaPontoEletronico() {
           {formatarMoeda(valor)}
         </span>
         <span className="hidden text-[10px] leading-tight text-slate-500 sm:block">
-          {horasNum > 0 ? `${horasNum.toFixed(2).replace('.', ',')} h × ${formatarMoeda(hora50)}` : ''}
+          {horasNum > 0 ? `${horasNum.toFixed(2).replace('.', ',')} h × ${formatarMoeda(taxa100)}` : ''}
         </span>
       </span>
 
@@ -460,19 +461,22 @@ export function HorasExtrasPage() {
   /** chaves selecionadas no ponto eletrônico ("AAAA-MM") */
   const [selPonto, setSelPonto] = useState<string[]>([]);
 
+  const cctSabado = dados.config.cctSabado ?? 135;
+  const cctDomingo = dados.config.cctDomingo ?? 190;
+
   // cálculo memoizado por registro
   const linhas = useMemo<LinhaTabela[]>(() => {
     return doAno
       .map((registro) => {
-        const c = calcularHoraExtra(registro, salarioBruto);
-        return { registro, h100: c.horas100, h50: c.horas50, v100: arred(c.valor100), v50: arred(c.valor50), total: arred(c.total) };
+        const c = calcularHoraExtra(registro, salarioBruto, { cctSabado, cctDomingo });
+        return { registro, h100: c.horas100, h50: c.horas50, v100: arred(c.valor100), v50: arred(c.valor50), vCct: arred(c.valorCct), total: arred(c.total) };
       })
       .sort((a, b) =>
         ordemData === 'desc'
           ? b.registro.data.localeCompare(a.registro.data)
           : a.registro.data.localeCompare(b.registro.data),
       );
-  }, [doAno, salarioBruto, ordemData]);
+  }, [doAno, salarioBruto, cctSabado, cctDomingo, ordemData]);
 
   const pontoEletronico = useMemo(
     () => dados.config.pontoEletronico ?? {},
@@ -480,11 +484,11 @@ export function HorasExtrasPage() {
   );
 
   const porMesBase = useMemo<TotalMes[]>(
-    () => agruparPorMes(doAno, (r) => r.data, (r) => calcularHoraExtra(r, salarioBruto)),
-    [doAno, salarioBruto],
+    () => agruparPorMes(doAno, (r) => r.data, (r) => calcularHoraExtra(r, salarioBruto, { cctSabado, cctDomingo })),
+    [doAno, salarioBruto, cctSabado, cctDomingo],
   );
 
-  // Gráfico inclui também as horas do ponto eletrônico (sempre a 50%), mês a mês
+  // Gráfico inclui também as horas do ponto eletrônico (sempre a 100%), mês a mês
   useEffect(() => {
     setSelHe([]);
     setSelPonto([]);
@@ -497,16 +501,16 @@ export function HorasExtrasPage() {
       for (const [chave, horas] of Object.entries(pontoEletronico)) {
         if (!Number.isFinite(horas) || horas <= 0) continue;
         if (anoSelecionado && !chave.startsWith(String(anoSelecionado))) continue;
-        // Divisor por período (DEZ/2026 dividido entra no mesmo mês do gráfico)
-        const v = arred(horas * valorHoraExtra50(salarioBruto, chave));
+        // Ponto eletrônico a 100%; divisor por período (DEZ/2026 dividido entra no mesmo mês do gráfico)
+        const v = arred(horas * valorHoraNormal(salarioBruto, chave) * 2);
         const chaveMes = chave.slice(0, 7);
         const atual = mapa.get(chaveMes);
         if (atual) {
           mapa.set(chaveMes, {
             ...atual,
-            valor50: arred(atual.valor50 + v),
+            valor100: arred(atual.valor100 + v),
             total: arred(atual.total + v),
-            horas50: arred(atual.horas50 + horas),
+            horas100: arred(atual.horas100 + horas),
           });
         } else {
           const [anoChave, mesNum] = chaveMes.split('-');
@@ -515,10 +519,11 @@ export function HorasExtrasPage() {
             chave: chaveMes,
             rotulo: `${nome.slice(0, 3)}/${anoChave}`,
             total: v,
-            valor100: 0,
-            valor50: v,
-            horas100: 0,
-            horas50: horas,
+            valor100: v,
+            valor50: 0,
+            valorCct: 0,
+            horas100: horas,
+            horas50: 0,
             quantidade: 0,
           });
         }
@@ -538,6 +543,7 @@ export function HorasExtrasPage() {
     return {
       v100: soma((l) => l.v100, mesSel),
       v50: soma((l) => l.v50, mesSel),
+      vCct: soma((l) => l.vCct, mesSel),
       total: soma((l) => l.total, mesSel),
       h100: Math.round(mesSel.reduce((s, l) => s + l.h100, 0) * 100) / 100,
       h50: Math.round(mesSel.reduce((s, l) => s + l.h50, 0) * 100) / 100,
@@ -556,6 +562,7 @@ export function HorasExtrasPage() {
     return {
       v100: soma((l) => l.v100),
       v50: soma((l) => l.v50),
+      vCct: soma((l) => l.vCct),
       total: soma((l) => l.total),
       h100: Math.round(visiveisSel.reduce((s, l) => s + l.h100, 0) * 100) / 100,
       h50: Math.round(visiveisSel.reduce((s, l) => s + l.h50, 0) * 100) / 100,
@@ -565,7 +572,8 @@ export function HorasExtrasPage() {
 
   const dadosPizza = [
     { nome: '100% (presencial)', valor: totais.v100 },
-    { nome: '50% (plantão)', valor: totais.v50 },
+    { nome: '50% (sobre aviso)', valor: totais.v50 },
+    { nome: 'CCT (sáb/dom)', valor: totais.vCct },
   ].filter((d) => d.valor > 0);
 
   return (
@@ -573,10 +581,11 @@ export function HorasExtrasPage() {
       <ConfigSalario />
 
       {/* ------- KPIs ------- */}
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <Kpi titulo={mesFiltro ? 'Total do mês' : 'Total geral'} valor={formatarMoeda(totais.total)} tom="emerald" detalhe={`${totais.quantidade} plantão(ões)`} />
         <Kpi titulo="Ganho a 100%" valor={formatarMoeda(totais.v100)} detalhe={`${totais.h100.toFixed(2)} h`} />
         <Kpi titulo="Ganho a 50%" valor={formatarMoeda(totais.v50)} detalhe={`${totais.h50.toFixed(2)} h`} />
+        <Kpi titulo="Acordo CCT" valor={formatarMoeda(totais.vCct)} detalhe="sábado/domingo fixo" />
         <Kpi titulo="Média por plantão" valor={formatarMoeda(totais.quantidade ? totais.total / totais.quantidade : 0)} detalhe="Total ÷ plantões" />
       </section>
 
@@ -593,19 +602,21 @@ export function HorasExtrasPage() {
                 <Tooltip cursor={{ fill: 'rgba(56,189,248,0.08)' }} formatter={fmt} contentStyle={ESTILOTooltip} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
                 <Bar dataKey="valor100" name="100%" stackId="a" fill="#38bdf8" radius={[0, 0, 0, 0]} />
-                <Bar dataKey="valor50" name="50%" stackId="a" fill="#a78bfa" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="valor50" name="50%" stackId="a" fill="#a78bfa" radius={[0, 0, 0, 0]} />
+                <Bar dataKey="valorCct" name="CCT" stackId="a" fill="#fbbf24" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3">
-            <h2 className="mb-2 text-sm font-semibold text-slate-200">Composição 100% × 50%</h2>
+            <h2 className="mb-2 text-sm font-semibold text-slate-200">Composição 100% × 50% × CCT</h2>
             {dadosPizza.length > 0 ? (
               <ResponsiveContainer width="100%" height={240}>
                 <PieChart>
                   <Pie data={dadosPizza} dataKey="valor" nameKey="nome" innerRadius={52} outerRadius={90} paddingAngle={2} stroke="#0f172a">
-                    <Cell fill="#38bdf8" />
-                    <Cell fill="#a78bfa" />
+                    {dadosPizza.map((d) => (
+                      <Cell key={d.nome} fill={d.nome.startsWith('CCT') ? '#fbbf24' : d.nome.startsWith('100%') ? '#38bdf8' : '#a78bfa'} />
+                    ))}
                   </Pie>
                   <Tooltip formatter={fmt} contentStyle={ESTILOTooltip} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
@@ -691,9 +702,9 @@ export function HorasExtrasPage() {
       ) : (
         <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900/60">
           <div className="max-h-[55vh] overflow-auto">
-            <table className="w-full min-w-[940px] table-fixed text-sm">
+            <table className="w-full min-w-[1030px] table-fixed text-sm">
               <colgroup>
-                <col className="w-[52px]" /><col className="w-[150px]" /><col className="w-[170px]" /><col className="w-[120px]" /><col className="w-[100px]" /><col className="w-[130px]" /><col className="w-[130px]" /><col className="w-[150px]" /><col className="w-[90px]" />
+                <col className="w-[52px]" /><col className="w-[140px]" /><col className="w-[160px]" /><col className="w-[110px]" /><col className="w-[90px]" /><col className="w-[120px]" /><col className="w-[110px]" /><col className="w-[100px]" /><col className="w-[140px]" /><col className="w-[90px]" />
               </colgroup>
               <thead>
                 <tr className="sticky top-0 z-10 border-b border-slate-800 bg-slate-950 text-left text-[11px] uppercase tracking-wider text-slate-500 [&>th]:bg-slate-950">
@@ -724,6 +735,7 @@ export function HorasExtrasPage() {
                   <th className="px-3 py-2.5 text-right font-semibold">H 50%</th>
                   <th className="px-3 py-2.5 text-right font-semibold">R$ 100%</th>
                   <th className="px-3 py-2.5 text-right font-semibold">R$ 50%</th>
+                  <th className="px-3 py-2.5 text-right font-semibold" title="Acordo CCT: valor fixo por sábado/domingo trabalhado (presença até a jornada diária). O excedente presencial aparece em H 100%">CCT</th>
                   <th className="px-3 py-2.5 text-right font-semibold">Total</th>
                   <th className="px-4 py-2.5 text-right font-semibold">Ações</th>
                 </tr>
@@ -745,6 +757,7 @@ export function HorasExtrasPage() {
                     <td className="px-3 py-2.5 text-right tabular-nums text-slate-300">{l.h50.toFixed(2).replace('.', ',')} h</td>
                     <td className="px-3 py-2.5 text-right tabular-nums text-sky-300">{formatarMoeda(l.v100)}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums text-violet-300">{formatarMoeda(l.v50)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-amber-300">{l.vCct > 0 ? formatarMoeda(l.vCct) : '—'}</td>
                     <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-emerald-300">{formatarMoeda(l.total)}</td>
                     <td className="px-4 py-2.5">
                       <div className="flex items-center justify-end gap-1">
@@ -774,6 +787,7 @@ export function HorasExtrasPage() {
                   <td className="px-3 py-2.5 text-right tabular-nums text-slate-400">{totaisRodape.h50.toFixed(2).replace('.', ',')} h</td>
                   <td className="px-3 py-2.5 text-right tabular-nums text-sky-300">{formatarMoeda(totaisRodape.v100)}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums text-violet-300">{formatarMoeda(totaisRodape.v50)}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums text-amber-300">{formatarMoeda(totaisRodape.vCct)}</td>
                   <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-emerald-300">{formatarMoeda(totaisRodape.total)}</td>
                   <td className="px-4 py-2.5" />
                 </tr>

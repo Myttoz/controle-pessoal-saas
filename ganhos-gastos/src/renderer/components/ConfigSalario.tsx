@@ -13,16 +13,34 @@ import { useStoreLocal } from '@/store/storeLocal';
  */
 export function ConfigSalario() {
   const salarioBruto = useStoreLocal((s) => s.dados.config.salarioBruto);
+  const cctSabadoSalvo = useStoreLocal((s) => s.dados.config.cctSabado ?? 135);
+  const cctDomingoSalvo = useStoreLocal((s) => s.dados.config.cctDomingo ?? 190);
   const setConfig = useStoreLocal((s) => s.setConfig);
 
   const [texto, setTexto] = useState(
     salarioBruto > 0 ? String(Math.round(salarioBruto * 100)) : '',
   );
+  const [textoCctSabado, setTextoCctSabado] = useState(String(Math.round(cctSabadoSalvo * 100)));
+  const [textoCctDomingo, setTextoCctDomingo] = useState(String(Math.round(cctDomingoSalvo * 100)));
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
     setTexto(salarioBruto > 0 ? String(Math.round(salarioBruto * 100)) : '');
   }, [salarioBruto]);
+
+  useEffect(() => {
+    setTextoCctSabado(String(Math.round(cctSabadoSalvo * 100)));
+  }, [cctSabadoSalvo]);
+
+  useEffect(() => {
+    setTextoCctDomingo(String(Math.round(cctDomingoSalvo * 100)));
+  }, [cctDomingoSalvo]);
+
+  const aplicarCct = (campo: 'cctSabado' | 'cctDomingo', digitos: string) => {
+    const centavos = digitos.trim() === '' ? 0 : Number(digitos);
+    if (!Number.isFinite(centavos) || centavos < 0) return;
+    setConfig({ [campo]: Math.round((centavos / 100) * 100) / 100 });
+  };
 
   const aplicar = (digitos: string) => {
     if (digitos.trim() === '') {
@@ -49,7 +67,7 @@ export function ConfigSalario() {
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3">
       <div className="flex flex-wrap items-end gap-4">
-        <div title={`Cálculo: salário bruto ÷ divisor da data do lançamento (até 15/12/2026 ÷ 220 · 16/12/2026 a 15/12/2027 ÷ 210 · de 16/12/2027 ÷ 200). Os valores ao lado usam o divisor vigente (${divisorAtual}). Hora extra a 100% = hora × 2 · Hora a 50% (plantão/ponto) = hora × 1,5 · Férias = salário ÷ 30 + 1/3 constitucional.`}>
+        <div title={`Cálculo: salário bruto ÷ divisor da data do lançamento (até 15/12/2026 ÷ 220 · 16/12/2026 a 15/12/2027 ÷ 210 · de 16/12/2027 ÷ 200). Os valores ao lado usam o divisor vigente (${divisorAtual}). Fim de semana: presença até a jornada diária (8:48 até 15/12/2026 · 8:24 até 15/12/2027 · 8:00 depois) = valor fixo CCT; excedente = 100%. Sobre aviso (fim do plantão) = 50% integral · Ponto eletrônico = 100% · Férias = salário ÷ 30 + 1/3.`}>
         <Campo rotulo="Salário bruto mensal (R$)" className="w-52">
           <EntradaMoeda
             value={texto}
@@ -61,6 +79,34 @@ export function ConfigSalario() {
             placeholder="Ex.: 2830"
           />
         </Campo>
+        </div>
+
+        <div title="Acordo CCT: valor fixo pago por sábado trabalhado (presença até a jornada diária; o excedente vai para os 100%)">
+          <Campo rotulo="CCT sábado (R$)" className="w-36">
+            <EntradaMoeda
+              value={textoCctSabado}
+              onChange={setTextoCctSabado}
+              onBlur={() => aplicarCct('cctSabado', textoCctSabado)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+              }}
+              placeholder="135,00"
+            />
+          </Campo>
+        </div>
+
+        <div title="Acordo CCT: valor fixo pago por domingo trabalhado (presença até a jornada diária; o excedente vai para os 100%)">
+          <Campo rotulo="CCT domingo (R$)" className="w-36">
+            <EntradaMoeda
+              value={textoCctDomingo}
+              onChange={setTextoCctDomingo}
+              onBlur={() => aplicarCct('cctDomingo', textoCctDomingo)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+              }}
+              placeholder="190,00"
+            />
+          </Campo>
         </div>
 
         <div className="flex flex-wrap gap-2">

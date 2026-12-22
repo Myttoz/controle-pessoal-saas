@@ -125,8 +125,10 @@ pessoa → Implantar** (gere um novo URL de implantação se necessário e atual
 As fórmulas reproduzem a planilha "Ganhos & Gastos" (`src/renderer/lib/calculos.ts`):
 
 - **Hora extra**: `valorHora = salárioBruto ÷ divisor da data do lançamento` (até 15/12/2026 ÷ 220 · 16/12/2026 a 15/12/2027 ÷ 210 · de 16/12/2027 ÷ 200).
-  - **100%** = `(saídaEmpresa − chegada) − (almoçoFim − almoçoInício)`, multiplicado por `valorHora × 2`;
-  - **50%** = `fimPlantão − saídaEmpresa`, multiplicado por `valorHora × 1,5`.
+  - **CCT (fim de semana)**: presença na empresa até a jornada diária (8:48 até 15/12/2026 · 8:24 até 15/12/2027 · 8:00 depois) paga como valor fixo por dia (sábado/domingo configuráveis); só o excedente presencial entra nos 100%. Em dia útil, todo o presencial entra nos 100%.
+  - **100%** = presencial líquido (ou excedente no fim de semana), multiplicado por `valorHora × 2`;
+  - **50%** = `fimPlantão − saídaEmpresa` (sobre aviso, integral), multiplicado por `valorHora × 1,5`;
+  - **Ponto eletrônico** (horas extras em dia útil): sempre a 100%.
   - Vírula de madrugada é tratada (+24 h). O painel de configuração exibe o valor da hora derivado.
 - **Férias**: `diária = salárioBruto ÷ 30`.
   - Férias gozadas = `dias × diária × 4/3` (1/3 constitucional);

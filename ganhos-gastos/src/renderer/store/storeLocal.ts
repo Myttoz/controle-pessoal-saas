@@ -52,7 +52,7 @@ interface EstadoLocal {
   setSaldoInicial(ano: number, valor: number): void;
   /** Define/apaga o resumo de um mês (chave "AAAA-MM"). */
   setResumoMes(chave: string, valores: ResumoMesConfig | null): void;
-  /** Define/apaga o total de horas extras (a 50%) do ponto eletrônico de um mês (chave "AAAA-MM"). */
+  /** Define/apaga o total de horas extras (a 100%) do ponto eletrônico de um mês (chave "AAAA-MM"). */
   setPontoEletronico(chave: string, horas: number | null): void;
 
   adicionarHoraExtra(registro: Omit<RegistroHoraExtra, 'id'>): void;

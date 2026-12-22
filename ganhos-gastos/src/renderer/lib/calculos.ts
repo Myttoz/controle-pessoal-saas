@@ -11,8 +11,14 @@
  *       até 15/12/2026 ÷ 220 (44 h/sem) ·
  *       16/12/2026 a 15/12/2027 ÷ 210 (42 h/sem, escala 5×2) ·
  *       de 16/12/2027 ÷ 200 (40 h/sem)
+ *     Fim de semana: presença na empresa até a jornada diária (8:48 até
+ *       15/12/2026 · 8:24 até 15/12/2027 · 8:00 de 16/12/2027) é paga como
+ *       valor FIXO do Acordo CCT por dia (sábado/domingo, configurável);
+ *       só o excedente presencial entra em HORA 100%. Em dia útil, todo o
+ *       presencial entra em HORA 100%.
  *     R$ 100%   = HORA 100% × valorHora × 2      (adicional de 100%)
- *     R$ 50%    = HORA 50%  × valorHora × 1,5    (adicional de 50%)
+ *     R$ 50%    = HORA 50%  × valorHora × 1,5    (sobre aviso, integral)
+ *     R$ CCT    = valor fixo do dia de fim de semana (se houver presencial)
  *     (confere com a planilha: bruto ≈ 2830 → 25,73 e 19,30 no divisor 220)
  *
  *  FÉRIAS (aba "Férias"):
@@ -71,6 +77,24 @@ export function divisorHorasMesChaveMensal(chave?: string | null): number {
   return divisorHorasMes(c || null);
 }
 
+/**
+ * Jornada diária bruta (presença) em horas, conforme a data:
+ * 8,8 (8:48) até 15/12/2026 · 8,4 (8:24) de 16/12/2026 · 8,0 de 16/12/2027.
+ * É o limite de presença no fim de semana coberto pelo valor fixo do CCT.
+ */
+export function jornadaDiariaHoras(dataISO?: string | null): number {
+  const d = (dataISO ?? hojeISO()).trim();
+  if (d >= CORTE_JORNADA_40H) return 8;
+  if (d >= CORTE_JORNADA_42H) return 8.4;
+  return 8.8;
+}
+
+/** Valores fixos do Acordo CCT por dia de fim de semana trabalhado (R$). */
+export interface ValoresCct {
+  cctSabado?: number;
+  cctDomingo?: number;
+}
+
 /** Valor da hora normal (R$) para a data/período informado, sem arredondar. */
 export function valorHoraNormal(salarioBruto: number, referencia?: string | null): number {
   return (Number(salarioBruto) || 0) / divisorHorasMesChaveMensal(referencia);
@@ -119,6 +143,8 @@ export interface CalculoHoraExtra {
   horas50: number;
   valor100: number;
   valor50: number;
+  /** Valor fixo do Acordo CCT do dia (só sábado/domingo com presencial; 0 em dia útil). */
+  valorCct: number;
   total: number;
   /** true se algum horário obrigatório está faltando/inválido. */
   incompleto: boolean;
@@ -135,17 +161,37 @@ export function calcularHoraExtra(
     fimPlantao: string;
   },
   salarioBruto: number,
+  cct?: ValoresCct,
 ): CalculoHoraExtra {
   const divisor = divisorHorasMes(r.data);
   const valorHora = (Number(salarioBruto) || 0) / divisor;
 
   const temAlmoco = !!r.almocoInicio && !!r.almocoFim;
-  const bruto100 = horasEntre(r.chegada, r.saidaEmpresa) - (temAlmoco ? horasEntre(r.almocoInicio, r.almocoFim) : 0);
-  const horas100 = Math.max(0, bruto100);
+  const almocoHoras = temAlmoco ? horasEntre(r.almocoInicio, r.almocoFim) : 0;
+  const presencaBruta = horasEntre(r.chegada, r.saidaEmpresa);
+  const bruto100 = presencaBruta - almocoHoras;
+
+  // Fim de semana (sábado/domingo): a presença até a jornada diária é paga
+  // pelo valor FIXO do Acordo CCT; só o excedente líquido entra a 100%.
+  // Dia útil: todo o presencial líquido entra a 100%.
+  const diaSemana = r.data ? new Date(`${r.data}T12:00:00`).getDay() : null;
+  const ehSabado = diaSemana === 6;
+  const ehDomingo = diaSemana === 0;
+  let horas100 = Math.max(0, bruto100);
+  let valorCct = 0;
+  if (ehSabado || ehDomingo) {
+    const limiteLiquido = Math.max(0, jornadaDiariaHoras(r.data) - almocoHoras);
+    horas100 = Math.max(0, bruto100 - limiteLiquido);
+    if (presencaBruta > 0) {
+      valorCct = ehSabado ? (cct?.cctSabado ?? 135) : (cct?.cctDomingo ?? 190);
+    }
+  }
+
   const horas50 = r.fimPlantao ? Math.max(0, horasEntre(r.saidaEmpresa, r.fimPlantao)) : 0;
 
   const valor100 = horas100 * valorHora * 2; // adicional 100%
-  const valor50 = horas50 * valorHora * 1.5; // adicional 50%
+  const valor50 = horas50 * valorHora * 1.5; // sobre aviso 50% (integral, sem teto)
+  const total = valorCct + valor100 + valor50;
 
   const incompleto = !r.chegada || !r.saidaEmpresa;
 
@@ -156,7 +202,8 @@ export function calcularHoraExtra(
     horas50,
     valor100,
     valor50,
-    total: valor100 + valor50,
+    valorCct,
+    total,
     incompleto,
   };
 }
@@ -354,6 +401,7 @@ export interface TotalMes {
   total: number;
   valor100: number;
   valor50: number;
+  valorCct: number;
   horas100: number;
   horas50: number;
   quantidade: number;
@@ -363,7 +411,7 @@ export interface TotalMes {
 export function agruparPorMes<T>(
   registros: T[],
   obterData: (r: T) => string,
-  calcular: (r: T) => { valor100: number; valor50: number; horas100: number; horas50: number },
+  calcular: (r: T) => { valor100: number; valor50: number; valorCct: number; horas100: number; horas50: number },
 ): TotalMes[] {
   const mapa = new Map<string, TotalMes>();
   for (const r of registros) {
@@ -379,6 +427,7 @@ export function agruparPorMes<T>(
         total: 0,
         valor100: 0,
         valor50: 0,
+        valorCct: 0,
         horas100: 0,
         horas50: 0,
         quantidade: 0,
@@ -386,9 +435,10 @@ export function agruparPorMes<T>(
       mapa.set(chave, item);
     }
     const c = calcular(r);
-    item.total += c.valor100 + c.valor50;
+    item.total += c.valor100 + c.valor50 + c.valorCct;
     item.valor100 += c.valor100;
     item.valor50 += c.valor50;
+    item.valorCct += c.valorCct;
     item.horas100 += c.horas100;
     item.horas50 += c.horas50;
     item.quantidade += 1;
@@ -405,14 +455,16 @@ export function arred(v: number): number {
 //  HORA EXTRA POR MÊS (plantões + ponto eletrônico)
 //  Usada pela aba Salário (HORA EXTRA info, somente leitura) e pela aba
 //  Horas Extras (gráfico). Soma SEMPRE:
-//    ganho dos plantões do mês (100% + 50%)  +  ganho do ponto eletrônico
-//    do mês (horas × hora 50%).
+//    ganho dos plantões do mês (CCT fim de semana + excedente 100% +
+//    sobre aviso 50%)  +  ganho do ponto eletrônico do mês (horas × 100%:
+//    horas extras em dia útil, quando fica até mais tarde na empresa).
 // ---------------------------------------------------------------------------
 export function horaExtraPorMes(
   ano: number,
   registros: { data: string; chegada: string; almocoInicio: string; almocoFim: string; saidaEmpresa: string; fimPlantao?: string }[],
   pontoEletronico: Record<string, number> | undefined,
   salarioBruto: number,
+  cct?: ValoresCct,
 ): Map<number, number> {
   const mapa = new Map<number, number>();
 
@@ -421,7 +473,7 @@ export function horaExtraPorMes(
     if (!iso.startsWith(String(ano))) continue;
     const m = Number(iso.slice(5, 7));
     if (!m || m < 1 || m > 12) continue;
-    const c = calcularHoraExtra({ ...r, fimPlantao: r.fimPlantao ?? '' }, salarioBruto);
+    const c = calcularHoraExtra({ ...r, fimPlantao: r.fimPlantao ?? '' }, salarioBruto, cct);
     mapa.set(m, arred((mapa.get(m) ?? 0) + c.total));
   }
 
@@ -432,9 +484,10 @@ export function horaExtraPorMes(
       if (!Number.isFinite(hrs) || hrs <= 0) continue;
       const m = Number(chave.slice(5, 7));
       if (!m || m < 1 || m > 12) continue;
+      // Ponto eletrônico = hora extra em dia útil, paga a 100%.
       // Divisor por período: DEZ/2026 inteiro ÷ 220; "2026-12-apos16" ÷ 210.
-      const hora50 = valorHoraExtra50(salarioBruto, chave);
-      mapa.set(m, arred((mapa.get(m) ?? 0) + hrs * hora50));
+      const hora100 = valorHoraNormal(salarioBruto, chave) * 2;
+      mapa.set(m, arred((mapa.get(m) ?? 0) + hrs * hora100));
     }
   }
   return mapa;

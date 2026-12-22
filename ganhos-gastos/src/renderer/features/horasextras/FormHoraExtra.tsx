@@ -62,6 +62,8 @@ export function FormHoraExtra({ registro, aoFechar }: Props) {
   const [enviando, setEnviando] = useState(false);
 
   const salarioBrutoGlobal = useStoreLocal((s) => s.dados.config.salarioBruto);
+  const cctSabado = useStoreLocal((s) => s.dados.config.cctSabado ?? 135);
+  const cctDomingo = useStoreLocal((s) => s.dados.config.cctDomingo ?? 190);
   const setConfig = useStoreLocal((s) => s.setConfig);
   const adicionar = useStoreLocal((s) => s.adicionarHoraExtra);
   const editar = useStoreLocal((s) => s.editarHoraExtra);
@@ -97,7 +99,7 @@ export function FormHoraExtra({ registro, aoFechar }: Props) {
     : Math.round((Number(salarioTexto || '0') / 100) * 100) / 100;
 
   // prévia de cálculo ao vivo
-  const previa = calcularHoraExtra(estado, salarioBruto);
+  const previa = calcularHoraExtra(estado, salarioBruto, { cctSabado, cctDomingo });
 
   const enviandoRef = useRef(false);
   const enviar = async () => {
@@ -220,6 +222,9 @@ export function FormHoraExtra({ registro, aoFechar }: Props) {
           <p className="text-xs uppercase tracking-wide text-slate-500">Total do dia</p>
           <p className="text-lg font-semibold text-emerald-300">{formatarMoeda(previa.total)}</p>
           <p className="text-xs text-slate-500" title="Divisor mensal conforme a data do plantão: até 15/12/2026 ÷ 220 · de 16/12/2026 ÷ 210 · de 16/12/2027 ÷ 200">Hora = {formatarMoeda(previa.valorHora)} (÷{previa.divisorHorasMes})</p>
+          {previa.valorCct > 0 && (
+            <p className="text-xs text-amber-300" title="Acordo CCT: presença no fim de semana até a jornada diária (8:48 até 15/12/2026 · 8:24 até 15/12/2027 · 8:00 depois) paga como valor fixo por dia; só o excedente entra nos 100%">CCT: {formatarMoeda(previa.valorCct)}</p>
+          )}
         </div>
       </div>
     </Modal>
