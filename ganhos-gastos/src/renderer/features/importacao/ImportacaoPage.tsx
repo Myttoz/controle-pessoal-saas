@@ -1,23 +1,23 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FileSpreadsheet, AlertTriangle, Link2, Plus, Ban, GitCompareArrows } from 'lucide-react';
 import { Botao } from '@/components/Botoes';
 import { Campo, Selecao } from '@/components/Campos';
 import { EstadoVazio } from '@/components/Estados';
 import { ThOrdenavel, type DirecaoOrdem } from '@/components/ThOrdenavel';
-import { formatarMoeda } from '@/lib/formatar';
+import { formatarMoeda, nomeFormaPgto } from '@/lib/formatar';
 import { useStoreAno } from '@/store/storeAno';
 import { useStoreLocal } from '@/store/storeLocal';
 import { useStoreUI } from '@/store/storeUI';
 import { useStoreImportacao, MAP_VAZIO } from '@/store/storeImportacao';
 import {
-  acaoSugerida, indexarLancamentos, parseDataBr, parseValorBr, sugerirMatch,
+  acaoSugerida, indexarLancamentos, parseDataBr, parseValorBr, sinalSaidaDoExtrato, sugerirMatch,
   normalizar, type AcaoImportacao, type LinhaCsv, type ResultadoImportacao,
 } from '@/lib/importacaoCsv';
 import { LISTAS, type LancamentoMensal, type SiglaMes } from '@/types/api-types';
 import { SIGLAS, NOMES_MESES, siglaDeAba } from '@/lib/meses';
 
 type CampoOrdem = 'data' | 'descricao' | 'valor' | 'sugestao' | 'motivos' | 'acao';
-type CampoApp = 'appData' | 'appDesc' | 'appValor';
+type CampoApp = 'appData' | 'appDesc' | 'appCategoria' | 'appForma' | 'appTipo' | 'appQuem' | 'appValor';
 
 const COLUNAS: { chave: keyof typeof MAP_VAZIO; rotulo: string }[] = [
   { chave: 'data', rotulo: 'Data' },
@@ -71,19 +71,16 @@ export function ImportacaoPage() {
   const [ordemApp, setOrdemApp] = useState<{ campo: CampoApp; direcao: DirecaoOrdem } | null>(null);
   const [filtrosApp, setFiltrosApp] = useState<Record<string, string[]>>({});
   const [gravando, setGravando] = useState(false);
-  const scrollAppRef = useRef<HTMLDivElement>(null);
-  const scrollCsvRef = useRef<HTMLDivElement>(null);
-  const sincronizandoScroll = useRef(false);
-  const [linhaSel, setLinhaSel] = useState<{ origem: 'app' | 'csv'; chave: string } | null>(null);
+  // Seleção cruzada: guarda o PAR (linha do app + linha do extrato) para
+  // destacar as duas ao clicar em qualquer uma das tabelas.
+  const [linhaSel, setLinhaSel] = useState<{ appChave: string | null; csvIndice: number | null } | null>(null);
 
-  const aoRolar = (origem: 'app' | 'csv') => (e: React.UIEvent<HTMLDivElement>) => {
-    if (sincronizandoScroll.current) return;
-    const destino = origem === 'app' ? scrollCsvRef.current : scrollAppRef.current;
-    if (!destino) return;
-    sincronizandoScroll.current = true;
-    destino.scrollTop = e.currentTarget.scrollTop;
-    requestAnimationFrame(() => { sincronizandoScroll.current = false; });
-  };
+  // Trocar mês/modo zera os filtros da tabela do app (valores do mês anterior somem)
+  useEffect(() => {
+    setFiltrosApp({});
+    setOrdemApp(null);
+    setLinhaSel(null);
+  }, [imp.mesCmp, imp.modo]);
 
   const ano = useStoreAno((s) => s.anoSelecionado);
   const snapshots = useStoreAno((s) => s.snapshots);
@@ -132,7 +129,7 @@ export function ImportacaoPage() {
     `${l.data}|${normalizar(l.descricao)}|${(l.valor ?? 0).toFixed(2)}|${normalizar(l.portador)}`;
   const jaImportadas = configLocal.importacoesCsv ?? {};
 
-  const sugestoes = useMemo<ResultadoImportacao[]>(() => {
+  const todasSugestoes = useMemo<ResultadoImportacao[]>(() => {
     if (!mapPronto) return [];
     return linhasCsv.map((linha) => {
       const sugestao = sugerirMatch(linha, lancamentos, ano);
@@ -144,6 +141,19 @@ export function ImportacaoPage() {
       return { linha, sugestao, acao };
     });
   }, [linhasCsv, lancamentos, ano, mapPronto, imp.acoes, jaImportadas]);
+
+  // Só SAÍDAS entram na comparação/gravação (pix recebido, rendi­mentos,
+  // reembolsos etc. ficam fora). O sinal da saída é detectado pelos valores
+  // que casam com os lançamentos; linhas sem valor válido continuam visíveis.
+  const sinalSaida = useMemo(
+    () => sinalSaidaDoExtrato(linhasCsv, lancamentos, ano, imp.modo),
+    [linhasCsv, lancamentos, ano, imp.modo],
+  );
+  const sugestoes = useMemo(
+    () => todasSugestoes.filter((r) =>
+      r.linha.valor == null || r.linha.valor === 0 || Math.sign(r.linha.valor) === sinalSaida),
+    [todasSugestoes, sinalSaida],
+  );
 
   // ---- filtros de coluna (dinâmicos) + ordenação ----
   const valorColuna = (r: ResultadoImportacao, campo: CampoOrdem): string => {
@@ -204,7 +214,7 @@ export function ImportacaoPage() {
   // Linhas do CSV que ficaram sem vínculo (possíveis divergências a destacar).
   const divergentesCsv = useMemo(() => new Set(
     sugestoes
-      .filter((s) => s.acao === 'novo' && s.linha.valor != null && s.linha.valor > 0)
+      .filter((s) => s.acao === 'novo' && s.linha.valor != null && s.linha.valor !== 0)
       .map((s) => s.linha.indice),
   ), [sugestoes]);
 
@@ -213,23 +223,29 @@ export function ImportacaoPage() {
     const tipoAlvo = imp.modo === 'cartao' ? 'Fatura futura' : 'PIX';
     const lancamentosMes = lancamentos.filter((l) => l.ano === ano && l.mes === imp.mesCmp && l.dados.TIPO === tipoAlvo);
     const totalApp = lancamentosMes.reduce((s, l) => s + (Number(l.dados.VALOR) || 0), 0);
-    const positivas = sugestoes.filter(({ linha, acao }) => acao !== 'ignorar' && linha.valor != null && linha.valor > 0);
-    const negativas = sugestoes.filter(({ linha, acao }) => acao !== 'ignorar' && linha.valor != null && linha.valor < 0);
-    const totalImportado = positivas.reduce((s, { linha }) => s + (linha.valor ?? 0), 0);
+    const saidas = sugestoes.filter(({ linha, acao }) => acao !== 'ignorar' && linha.valor != null && linha.valor !== 0);
+    const entradas = todasSugestoes.filter(({ linha, acao }) =>
+      acao !== 'ignorar' && linha.valor != null && linha.valor !== 0 && Math.sign(linha.valor) !== sinalSaida);
+    const totalImportado = saidas.reduce((s, { linha }) => s + Math.abs(linha.valor ?? 0), 0);
     return {
       tipoAlvo, totalApp, totalImportado,
-      qtdApp: lancamentosMes.length, qtdImportado: positivas.length,
+      qtdApp: lancamentosMes.length, qtdImportado: saidas.length,
       diferenca: Math.round((totalImportado - totalApp) * 100) / 100,
-      negativas: negativas.reduce((s, { linha }) => s + (linha.valor ?? 0), 0),
+      totalEntradas: entradas.reduce((s, { linha }) => s + Math.abs(linha.valor ?? 0), 0),
+      qtdEntradas: entradas.length,
       lancamentosMes,
     };
-  }, [imp.modo, lancamentos, ano, imp.mesCmp, sugestoes]);
+  }, [imp.modo, lancamentos, ano, imp.mesCmp, sugestoes, todasSugestoes, sinalSaida]);
 
   // ---- cabeçalho com filtro/ordenação na tabela do app ----
   const valorColApp = (l: typeof comparacao.lancamentosMes[number], campo: CampoApp): string => {
     switch (campo) {
       case 'appData': return l.dados.DATA || '';
       case 'appDesc': return l.dados.OBSERVAÇÃO || l.dados.DESCRIÇÃO || '';
+      case 'appCategoria': return l.dados.CATEGORIA || '';
+      case 'appForma': return nomeFormaPgto(l.dados['FORMA DE PGTO']);
+      case 'appTipo': return l.dados.TIPO || '';
+      case 'appQuem': return l.dados['QUEM PAGA'] || '';
       case 'appValor': return String(Number(l.dados.VALOR) || 0);
     }
   };
@@ -268,9 +284,12 @@ export function ImportacaoPage() {
   ), [sugestoes]);
 
   // Mapa app ↔ CSV para seleção cruzada ao clicar numa linha.
+  // appParaCsv: a PRIMEIRA linha do extrato vence (não sobrescrever).
   const appParaCsv = useMemo(() => {
     const m: Record<string, number> = {};
-    for (const s of sugestoes) if (s.sugestao.lancamento) m[s.sugestao.lancamento.chave] = s.linha.indice;
+    for (const s of sugestoes) {
+      if (s.sugestao.lancamento && !(s.sugestao.lancamento.chave in m)) m[s.sugestao.lancamento.chave] = s.linha.indice;
+    }
     return m;
   }, [sugestoes]);
   const csvParaApp = useMemo(() => {
@@ -279,13 +298,12 @@ export function ImportacaoPage() {
     return m;
   }, [sugestoes]);
 
+  // Clicar numa linha destaca ELA e a correspondente na outra tabela.
   const aoClicarApp = (chave: string) => {
-    const indice = appParaCsv[chave];
-    setLinhaSel(indice != null ? { origem: 'csv', chave: String(indice) } : { origem: 'app', chave });
+    setLinhaSel({ appChave: chave, csvIndice: appParaCsv[chave] ?? null });
   };
   const aoClicarCsv = (indice: number) => {
-    const chave = csvParaApp[indice];
-    setLinhaSel(chave ? { origem: 'app', chave } : { origem: 'csv', chave: String(indice) });
+    setLinhaSel({ appChave: csvParaApp[indice] ?? null, csvIndice: indice });
   };
 
   const setAcao = (indice: number, acao: AcaoImportacao) => imp.setAcao(indice, acao);
@@ -302,7 +320,7 @@ export function ImportacaoPage() {
   };
 
   const novosParaGravar = useMemo(() => sugestoes.filter(
-    (s) => s.acao === 'novo' && s.linha.valor != null && s.linha.valor > 0 && !!s.linha.data,
+    (s) => s.acao === 'novo' && s.linha.valor != null && s.linha.valor !== 0 && !!s.linha.data,
   ), [sugestoes]);
 
   const gravarNovos = async () => {
@@ -313,7 +331,7 @@ export function ImportacaoPage() {
     }
     if (gravando) return;
     setGravando(true);
-    const total = novosParaGravar.reduce((s, r) => s + (r.linha.valor ?? 0), 0);
+    const total = novosParaGravar.reduce((s, r) => s + Math.abs(r.linha.valor ?? 0), 0);
     if (!confirm(`Gravar ${novosParaGravar.length} novo(s) lançamento(s), totalizando ${formatarMoeda(total)}?\n\nAs linhas já vinculadas/ignoradas não serão alteradas.`)) {
       setGravando(false);
       return;
@@ -329,7 +347,7 @@ export function ImportacaoPage() {
         const obsPartes = [linha.observacao, linha.portador && `Portador: ${linha.portador}`, linha.parcela && `Parcela: ${linha.parcela}`].filter(Boolean);
         const dados: LancamentoMensal = {
           CATEGORIA: defaults.categoria as LancamentoMensal['CATEGORIA'],
-          VALOR: linha.valor!,
+          VALOR: Math.abs(linha.valor!),
           DESCRIÇÃO: linha.descricao || 'Importado',
           'FORMA DE PGTO': defaults.formaPgto as LancamentoMensal['FORMA DE PGTO'],
           TIPO: defaults.tipo as LancamentoMensal['TIPO'],
@@ -361,6 +379,9 @@ export function ImportacaoPage() {
     ;
     ;
     setFiltrosColunas({});
+    setFiltrosApp({});
+    setOrdemApp(null);
+    setLinhaSel(null);
   };
 
   return (
@@ -439,15 +460,15 @@ export function ImportacaoPage() {
             <section className="rounded-xl border border-violet-800/50 bg-violet-950/15 p-3">
               <div className="flex items-center gap-2">
                 <GitCompareArrows className="h-4 w-4 text-violet-300" />
-                <h3 className="text-sm font-semibold uppercase tracking-wider text-violet-200" title="Comparando o CSV com os lançamentos do período. Valores negativos do CSV (pagamento de fatura/estorno) ficam fora da soma de gastos.">Comparação por período</h3>
+                <h3 className="text-sm font-semibold uppercase tracking-wider text-violet-200" title="Comparando só as SAÍDAS do CSV com os lançamentos do período. Entradas (pix recebido, rendimentos, reembolsos) ficam fora da comparação e da gravação.">Comparação por período</h3>
                 <span className="text-xs text-slate-500" title="Mês selecionado no painel de gravação">{NOMES_MESES[imp.mesCmp]}/{ano}</span>
               </div>
 
               <div className="mt-2 grid gap-2 sm:grid-cols-4">
-                <Kpi titulo="CSV (positivos)" valor={formatarMoeda(comparacao.totalImportado)} detalhe={`${comparacao.qtdImportado} linha(s)`} />
+                <Kpi titulo="CSV (saídas)" valor={formatarMoeda(comparacao.totalImportado)} detalhe={`${comparacao.qtdImportado} linha(s)`} />
                 <Kpi titulo={`App (${comparacao.tipoAlvo})`} valor={formatarMoeda(comparacao.totalApp)} detalhe={`${comparacao.qtdApp} lançamento(s)`} />
                 <Kpi titulo="Diferença" valor={formatarMoeda(Math.abs(comparacao.diferenca))} detalhe={comparacao.diferenca > 0 ? 'CSV maior' : comparacao.diferenca < 0 ? 'App maior' : 'igual'} tom={Math.abs(comparacao.diferenca) < 0.01 ? 'ok' : 'warn'} />
-                <Kpi titulo="Negativos no CSV" valor={formatarMoeda(comparacao.negativas)} detalhe="pagamentos/estornos" />
+                <Kpi titulo="Entradas no CSV" valor={formatarMoeda(comparacao.totalEntradas)} detalhe={`${comparacao.qtdEntradas} linha(s) · fora da comparação`} />
               </div>
             </section>
           )}
@@ -531,12 +552,16 @@ export function ImportacaoPage() {
                 {lancamentosAppVisiveis.length === 0 ? (
                   <p className="px-3 py-8 text-center text-sm text-slate-500">Nenhum lançamento {comparacao.tipoAlvo} neste mês.</p>
                 ) : (
-                  <div ref={scrollAppRef} onScroll={aoRolar('app')} className="max-h-[52vh] overflow-auto">
-                    <table className="w-full min-w-[420px] text-sm">
+                  <div className="max-h-[52vh] overflow-auto">
+                    <table className="w-full min-w-[680px] text-sm">
                       <thead className="sticky top-0 z-10">
                         <tr className="h-[34px] border-b border-slate-800 bg-slate-950 text-left text-[11px] uppercase tracking-wider text-slate-500 [&>th]:p-0">
                           <th><ThOrdenavel rotulo="Data" direcao={dirApp('appData')} aoOrdenar={() => alternarOrdemApp('appData')} filtro={filtroApp('appData')} className="h-[34px] px-3 leading-[34px]" /></th>
                           <th><ThOrdenavel rotulo="Observação" direcao={dirApp('appDesc')} aoOrdenar={() => alternarOrdemApp('appDesc')} filtro={filtroApp('appDesc')} className="h-[34px] px-3 leading-[34px]" /></th>
+                          <th><ThOrdenavel rotulo="Categoria" direcao={dirApp('appCategoria')} aoOrdenar={() => alternarOrdemApp('appCategoria')} filtro={filtroApp('appCategoria')} className="h-[34px] px-3 leading-[34px]" /></th>
+                          <th><ThOrdenavel rotulo="Forma de Pgto" direcao={dirApp('appForma')} aoOrdenar={() => alternarOrdemApp('appForma')} filtro={filtroApp('appForma')} className="h-[34px] px-3 leading-[34px]" /></th>
+                          <th><ThOrdenavel rotulo="Tipo" direcao={dirApp('appTipo')} aoOrdenar={() => alternarOrdemApp('appTipo')} filtro={filtroApp('appTipo')} className="h-[34px] px-3 leading-[34px]" /></th>
+                          <th><ThOrdenavel rotulo="Quem paga" direcao={dirApp('appQuem')} aoOrdenar={() => alternarOrdemApp('appQuem')} filtro={filtroApp('appQuem')} className="h-[34px] px-3 leading-[34px]" /></th>
                           <th><ThOrdenavel rotulo="Valor" direcao={dirApp('appValor')} aoOrdenar={() => alternarOrdemApp('appValor')} alinhamento="right" filtro={filtroApp('appValor')} className="h-[34px] px-3 leading-[34px]" /></th>
                         </tr>
                       </thead>
@@ -545,10 +570,14 @@ export function ImportacaoPage() {
                           key={l.chave}
                           title={`Lançamento mensal · ${l.dados.DESCRIÇÃO || ''}`}
                           onClick={() => aoClicarApp(l.chave)}
-                          className={`h-[34px] cursor-pointer border-b border-slate-800/60 text-slate-300 ${!vinculadasApp.has(l.chave) ? 'border-l-2 border-l-amber-400 bg-amber-400/20 text-amber-100' : ''} ${linhaSel?.chave === l.chave ? '!bg-sky-500/25 ring-1 ring-inset ring-sky-400/60' : ''}`}
+                          className={`h-[34px] cursor-pointer border-b border-slate-800/60 text-slate-300 ${!vinculadasApp.has(l.chave) ? 'border-l-2 border-l-amber-400 bg-amber-400/20 text-amber-100' : ''} ${linhaSel?.appChave === l.chave ? '!bg-sky-500/25 ring-1 ring-inset ring-sky-400/60' : ''}`}
                         >
                           <td className="whitespace-nowrap h-[34px] px-3 leading-[34px] tabular-nums">{l.dados.DATA || '—'}</td>
                           <td className="max-w-[220px] truncate h-[34px] px-3 leading-[34px]" title={l.dados.OBSERVAÇÃO || l.dados.DESCRIÇÃO || ''}>{l.dados.OBSERVAÇÃO || l.dados.DESCRIÇÃO || '—'}</td>
+                          <td className="max-w-[140px] truncate h-[34px] px-3 leading-[34px]" title={l.dados.CATEGORIA || ''}>{l.dados.CATEGORIA || '—'}</td>
+                          <td className="max-w-[140px] truncate h-[34px] px-3 leading-[34px]" title={nomeFormaPgto(l.dados['FORMA DE PGTO'])}>{nomeFormaPgto(l.dados['FORMA DE PGTO']) || '—'}</td>
+                          <td className="max-w-[120px] truncate h-[34px] px-3 leading-[34px]" title={l.dados.TIPO || ''}>{l.dados.TIPO || '—'}</td>
+                          <td className="max-w-[120px] truncate h-[34px] px-3 leading-[34px]" title={l.dados['QUEM PAGA'] || ''}>{l.dados['QUEM PAGA'] || '—'}</td>
                           <td className="whitespace-nowrap h-[34px] px-3 leading-[34px] text-right tabular-nums">{formatarMoeda(Number(l.dados.VALOR) || 0)}</td>
                         </tr>
                       ))}</tbody>
@@ -567,7 +596,7 @@ export function ImportacaoPage() {
                 {visiveis.length === 0 ? (
                   <p className="px-3 py-8 text-center text-sm text-slate-500">Nenhuma linha com este filtro.</p>
                 ) : (
-                  <div ref={scrollCsvRef} onScroll={aoRolar('csv')} className="max-h-[52vh] overflow-auto">
+                  <div className="max-h-[52vh] overflow-auto">
                     <table className="w-full min-w-[520px] text-sm">
                       <thead className="sticky top-0 z-10">
                         <tr className="h-[34px] border-b border-slate-800 bg-slate-950 text-left text-[11px] uppercase tracking-wider text-slate-500 [&>th]:p-0">
@@ -584,7 +613,7 @@ export function ImportacaoPage() {
                             key={linha.indice}
                             title={sugestao.lancamento ? `Sugestão: ${sugestao.descricaoSugerida} (${sugestao.pontos} pts) · ${sugestao.motivos.join(', ')}` : 'Sem sugestão de vínculo'}
                             onClick={() => aoClicarCsv(linha.indice)}
-                            className={`h-[34px] cursor-pointer border-b border-slate-800/60 text-slate-300 ${divergentesCsv.has(linha.indice) ? 'border-l-2 border-l-amber-400 bg-amber-400/20 text-amber-100' : ''} ${linhaSel?.chave === String(linha.indice) ? '!bg-sky-500/25 ring-1 ring-inset ring-sky-400/60' : ''}`}
+                            className={`h-[34px] cursor-pointer border-b border-slate-800/60 text-slate-300 ${divergentesCsv.has(linha.indice) ? 'border-l-2 border-l-amber-400 bg-amber-400/20 text-amber-100' : ''} ${linhaSel?.csvIndice === linha.indice ? '!bg-sky-500/25 ring-1 ring-inset ring-sky-400/60' : ''}`}
                           >
                             <td className="whitespace-nowrap h-[34px] px-3 leading-[34px] text-slate-500">{linha.indice + 1}</td>
                             <td className="whitespace-nowrap h-[34px] px-3 leading-[34px] tabular-nums">{linha.data ? linha.data.split('-').reverse().join('/') : linha.dataRaw || '—'}</td>

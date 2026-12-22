@@ -125,10 +125,22 @@ export function indexarLancamentos(snapshots: Record<number, SnapshotAno | undef
   return out;
 }
 
+/** Diferença em dias entre duas datas "yyyy-MM-dd" (null se alguma inválida). */
+function diffDias(a: string, b: string): number | null {
+  const da = Date.parse(`${a}T12:00:00`);
+  const db = Date.parse(`${b}T12:00:00`);
+  if (Number.isNaN(da) || Number.isNaN(db)) return null;
+  return Math.round(Math.abs(da - db) / 86_400_000);
+}
+
 /**
  * Sugere a melhor correspondência para uma linha do CSV.
- * Pontuação: data igual (40), valor igual (40), descrição parecida (até 30),
- * observação parecida (até 20), portadorNaObservacao (10).
+ * Critério principal: VALOR (em módulo — pix enviado pode vir negativo no
+ * extrato e o lançamento mensal é positivo). Só vincula com valor igual;
+ * data e nomes só desempatam entre valores iguais e aparecem nos motivos.
+ * Pontos: valor igual 100 (próximo ≤ R$ 1,00: 30) · data igual 20 / ±1 dia 10 /
+ * até 3 dias 5 · descrição parecida até 15 · observação parecida até 10 ·
+ * portador na observação 5. Vínculo exige ≥ 100 (valor igual).
  */
 export function sugerirMatch(
   linha: LinhaCsv,
@@ -143,21 +155,27 @@ export function sugerirMatch(
 
   let melhor: SugestaoMatch = vazio;
   let melhorPontos = -1;
+  const valorCsvAbs = Math.abs(linha.valor);
 
   for (const l of lancamentos) {
     if (anoAlvo != null && l.ano !== anoAlvo) continue;
     const motivos: string[] = [];
     let pontos = 0;
 
-    const valorL = Number(l.dados.VALOR) || 0;
-    if (Math.abs(valorL - linha.valor) < 0.01) { pontos += 40; motivos.push('valor igual'); }
+    const valorL = Math.abs(Number(l.dados.VALOR) || 0);
+    const diffValor = Math.abs(valorL - valorCsvAbs);
+    if (diffValor < 0.01) { pontos += 100; motivos.push('valor igual'); }
+    else if (diffValor <= 1) { pontos += 30; motivos.push('valor próximo'); }
 
     const dataL = l.dados.DATA || '';
-    if (dataL && dataL === linha.data) { pontos += 40; motivos.push('data igual'); }
+    const dd = dataL ? diffDias(dataL, linha.data) : null;
+    if (dd === 0) { pontos += 20; motivos.push('data igual'); }
+    else if (dd === 1) { pontos += 10; motivos.push('data próxima'); }
+    else if (dd != null && dd <= 3) { pontos += 5; motivos.push('data próxima'); }
 
     const simDesc = similaridade(linha.descricao, l.dados.DESCRIÇÃO || '');
     if (simDesc >= 0.5) {
-      const bonus = Math.round(simDesc * 30);
+      const bonus = Math.round(simDesc * 15);
       pontos += bonus;
       motivos.push(`descrição ${Math.round(simDesc * 100)}%`);
     }
@@ -165,7 +183,7 @@ export function sugerirMatch(
     const obs = l.dados.OBSERVAÇÃO || '';
     const simObs = similaridade(linha.descricao, obs);
     if (simObs >= 0.5) {
-      const bonus = Math.round(simObs * 20);
+      const bonus = Math.round(simObs * 10);
       pontos += bonus;
       motivos.push(`observação ${Math.round(simObs * 100)}%`);
     }
@@ -173,14 +191,15 @@ export function sugerirMatch(
     // Nomes genéricos (ex.: "MERCADO PAGO") — procurar o estabelecimento real
     // dentro das observações já anotadas pelo usuário.
     if (linha.portador && obs && normalizar(linha.portador).split(' ').some((t) => t.length >= 4 && normalizar(obs).includes(t))) {
-      pontos += 10; motivos.push('portador na observação');
+      pontos += 5; motivos.push('portador na observação');
     }
 
     if (pontos > melhorPontos) {
       melhorPontos = pontos;
-      const confianca: SugestaoMatch['confianca'] = pontos >= 80 ? 'alta' : pontos >= 55 ? 'media' : pontos >= 35 ? 'baixa' : 'nova';
+      const confianca: SugestaoMatch['confianca'] = pontos >= 120 ? 'alta' : pontos >= 100 ? 'media' : pontos >= 60 ? 'baixa' : 'nova';
       melhor = {
-        lancamento: pontos >= 35 ? l : null,
+        // Só vincula com valor igual (>= 100); abaixo disso é só informação (motivos).
+        lancamento: pontos >= 100 ? l : null,
         pontos, confianca, motivos,
         // prioriza a OBSERVAÇÃO do lançamento mensal (é onde o gasto é detalhado)
         descricaoSugerida: obs || l.dados.DESCRIÇÃO || linha.descricao,
@@ -190,12 +209,41 @@ export function sugerirMatch(
     }
   }
 
-  return melhor.pontos >= 35 ? melhor : vazio;
+  return melhor.pontos >= 60 ? melhor : vazio;
 }
 
 /** Ação inicial sugerida a partir da confiança. */
 export function acaoSugerida(s: SugestaoMatch): AcaoImportacao {
-  if (s.confianca === 'alta') return 'vincular';
-  if (s.confianca === 'nova') return 'novo';
+  if (s.confianca === 'alta' || s.confianca === 'media') return 'vincular';
   return 'novo';
+}
+
+/**
+ * Sinal das SAÍDAS no extrato, detectado pelos valores que casam (em módulo)
+ * com os lançamentos do app: no modo PIX as saídas costumam ser negativas
+ * (pix enviado) e as entradas positivas (pix recebido/rendimento); no modo
+ * cartão, compras são positivas e pagamento de fatura é negativo.
+ * Sem votos suficientes, usa o padrão do modo (pix: -1, cartão: +1).
+ */
+export function sinalSaidaDoExtrato(
+  linhas: LinhaCsv[],
+  lancamentos: LancamentoIndexado[],
+  anoAlvo: number | null,
+  modo: 'pix' | 'cartao',
+): 1 | -1 {
+  const valoresApp = new Set(
+    lancamentos
+      .filter((l) => anoAlvo == null || l.ano === anoAlvo)
+      .map((l) => Math.abs(Number(l.dados.VALOR) || 0).toFixed(2)),
+  );
+  let pos = 0;
+  let neg = 0;
+  for (const l of linhas) {
+    if (l.valor == null || l.valor === 0) continue;
+    if (!valoresApp.has(Math.abs(l.valor).toFixed(2))) continue;
+    if (l.valor > 0) pos++;
+    else neg++;
+  }
+  if (pos !== neg) return neg > pos ? -1 : 1;
+  return modo === 'pix' ? -1 : 1;
 }
