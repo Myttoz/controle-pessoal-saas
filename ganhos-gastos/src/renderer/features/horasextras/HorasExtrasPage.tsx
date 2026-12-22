@@ -12,7 +12,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { CheckCircle2, Circle, ArrowDown, ArrowUp, Check, Eye, EyeOff, Pencil, Plus, Timer, Trash2, ClipboardSignature } from 'lucide-react';
+import { CheckCircle2, Circle, ArrowDown, ArrowUp, Check, Eye, EyeOff, Pencil, Plus, Timer, Trash2, ClipboardSignature, X } from 'lucide-react';
 import type { RegistroHoraExtra } from '@/types/dados-locais';
 import { Botao } from '@/components/Botoes';
 import { ConfigSalario } from '@/components/ConfigSalario';
@@ -123,6 +123,30 @@ function TabelaPontoEletronico({
     [ponto, ano, verTodos],
   );
 
+  // edição inline da linha: lápis -> digita -> Enter/sai do campo salva; Esc cancela
+  const [editando, setEditando] = useState<string | null>(null);
+  const [digitosEdicao, setDigitosEdicao] = useState('');
+  const cancelarEdicaoRef = useRef(false);
+
+  const iniciarEdicao = (chave: string, horas: number) => {
+    cancelarEdicaoRef.current = false;
+    setEditando(chave);
+    setDigitosEdicao(String(Math.round((Number(horas) || 0) * 100)));
+  };
+  const cancelarEdicao = () => {
+    cancelarEdicaoRef.current = true;
+    setEditando(null);
+  };
+  const salvarEdicao = (chave: string) => {
+    if (cancelarEdicaoRef.current) {
+      cancelarEdicaoRef.current = false;
+      return;
+    }
+    const hrs = digitosEdicao === '' ? 0 : Number(digitosEdicao) / 100;
+    if (hrs > 0) setPonto(chave, hrs); // vazio/zero cancela a edição (não apaga o lançamento)
+    setEditando(null);
+  };
+
   if (entradas.length === 0) return null;
 
   const totalHoras = entradas.reduce((s, [, h]) => s + (Number(h) || 0), 0);
@@ -171,22 +195,78 @@ function TabelaPontoEletronico({
                 </td>
                 <td colSpan={2} className="px-4 py-2.5 font-medium text-slate-300">{rotuloMes(chave)}{rotuloPeriodoPonto(chave)}</td>
                 <td className="px-4 py-2.5 text-right tabular-nums text-slate-300">
-                  {Number(horas).toFixed(2).replace('.', ',')} h
+                  {editando === chave ? (
+                    <EntradaHoras
+                      value={digitosEdicao}
+                      onChange={setDigitosEdicao}
+                      autoFocus
+                      onFocus={(e) => e.target.select()}
+                      onBlur={() => salvarEdicao(chave)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                        if (e.key === 'Escape') cancelarEdicao();
+                      }}
+                      className="ml-auto w-20 px-2 py-1 text-sm !rounded-lg"
+                    />
+                  ) : (
+                    `${Number(horas).toFixed(2).replace('.', ',')} h`
+                  )}
                 </td>
                 <td colSpan={4} className="px-4 py-2.5 text-right font-semibold tabular-nums text-sky-300" title={`Divisor ÷${divisorHorasMesChaveMensal(chave)} h/mês neste período`}>
-                  {formatarMoeda(valorPonto(Number(horas) || 0, salarioBruto, chave))}
+                  {formatarMoeda(valorPonto(
+                    editando === chave
+                      ? (digitosEdicao === '' ? 0 : Number(digitosEdicao) / 100)
+                      : (Number(horas) || 0),
+                    salarioBruto,
+                    chave,
+                  ))}
                 </td>
                 <td className="px-4 py-2.5">
-                  <div className="flex items-center justify-end">
-                    <button
-                      type="button"
-                      title="Remover este lançamento"
-                      aria-label="Remover lançamento do ponto eletrônico"
-                      onClick={() => setPonto(chave, null)}
-                      className="rounded-md p-1.5 text-slate-400 transition hover:bg-rose-900/50 hover:text-rose-300"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                  <div className="flex items-center justify-end gap-1">
+                    {editando === chave ? (
+                      <>
+                        <button
+                          type="button"
+                          title="Salvar edição"
+                          aria-label="Salvar edição do ponto eletrônico"
+                          onClick={() => salvarEdicao(chave)}
+                          className="rounded-md p-1.5 text-slate-400 transition hover:bg-emerald-900/50 hover:text-emerald-300"
+                        >
+                          <Check className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Cancelar edição"
+                          aria-label="Cancelar edição do ponto eletrônico"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={cancelarEdicao}
+                          className="rounded-md p-1.5 text-slate-400 transition hover:bg-rose-900/50 hover:text-rose-300"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          title="Editar este lançamento"
+                          aria-label="Editar lançamento do ponto eletrônico"
+                          onClick={() => iniciarEdicao(chave, Number(horas) || 0)}
+                          className="rounded-md p-1.5 text-slate-400 transition hover:bg-slate-700/60 hover:text-sky-300"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Remover este lançamento"
+                          aria-label="Remover lançamento do ponto eletrônico"
+                          onClick={() => setPonto(chave, null)}
+                          className="rounded-md p-1.5 text-slate-400 transition hover:bg-rose-900/50 hover:text-rose-300"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </td>
               </tr>
