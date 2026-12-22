@@ -152,10 +152,9 @@ function IndicadorHora({
     tom === 'violet' ? 'text-violet-300' : tom === 'sky' ? 'text-sky-300' : 'text-slate-100';
 
   return (
-    <div className="min-w-[7.5rem] rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-1.5">
+    <div className="min-w-[7.5rem] rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-1.5" title={`${rotulo}: ${detalhe}`}>
       <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{rotulo}</p>
       <p className={`text-sm font-semibold tabular-nums ${cor}`}>{formatarMoeda(valor)}</p>
-      <p className="text-[10px] text-slate-600">{detalhe}</p>
     </div>
   );
 }

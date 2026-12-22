@@ -59,6 +59,16 @@ const MESES_CURTO = [
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
 ];
 
+const DIAS_SEMANA = [
+  'domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado',
+];
+
+/** "2026-11-28" → "sábado" (dia da semana da data, para a linha da tabela). */
+function nomeDiaSemana(dataISO: string): string {
+  const d = new Date(`${dataISO}T12:00:00`);
+  return Number.isNaN(d.getTime()) ? '' : DIAS_SEMANA[d.getDay()];
+}
+
 /** Meses de virada de jornada: dá para dividir o ponto em até dia 15 / a partir do dia 16. */
 const MESES_TRANSICAO_PONTO = ['2026-12', '2027-12'] as const;
 type PeriodoPonto = 'mes' | 'ate15' | 'apos16';
@@ -331,14 +341,11 @@ function LinhaPontoEletronico() {
 
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-sky-800/40 bg-sky-950/20 px-4 py-2.5">
-      <span className="flex items-center gap-2">
+      <span className="flex items-center gap-2" title="Total de horas extras do mês no ponto eletrônico · sempre a 100%">
         <ClipboardSignature className="h-5 w-5 shrink-0 text-sky-400" />
         <span className="min-w-0">
           <span className="block text-xs font-semibold uppercase tracking-wide text-sky-200">
             Ponto eletrônico
-          </span>
-          <span className="block text-[10px] text-slate-500">
-            total de HE do mês · sempre a 100%
           </span>
         </span>
       </span>
@@ -748,7 +755,10 @@ export function HorasExtrasPage() {
                         {selHe.includes(l.registro.id) ? <CheckCircle2 className="h-4 w-4 text-sky-400" /> : <Circle className="h-4 w-4 text-slate-500 hover:text-slate-300" />}
                       </button>
                     </td>
-                    <td className="px-4 py-2.5 tabular-nums text-slate-300">{formatarData(l.registro.data)}</td>
+                    <td className="px-4 py-2.5 text-slate-300">
+                      <div className="tabular-nums">{formatarData(l.registro.data)}</div>
+                      <div className="text-[10px] text-slate-500">{nomeDiaSemana(l.registro.data)}</div>
+                    </td>
                     <td className="px-3 py-2.5 text-xs text-slate-400">
                       {l.registro.chegada} → {l.registro.saidaEmpresa}
                       {l.registro.fimPlantao ? ` (+${l.registro.fimPlantao})` : ''}
