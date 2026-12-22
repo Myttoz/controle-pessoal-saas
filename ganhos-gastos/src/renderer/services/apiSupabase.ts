@@ -63,6 +63,7 @@ import type {
   RegistroManutencao,
 } from '@/types/dados-locais';
 import { supabase } from '@/lib/supabase';
+import { addMeses } from '@/lib/calculos';
 
 const MESES: SiglaMes[] = [
   'JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN',
@@ -1197,6 +1198,11 @@ export function criarApiSupabase(): ApiElectron {
           valor: m.valor,
           mecanico: m.mecanico || '',
           observacao: m.lojaPecas || '',
+          // Intervalos de revisão: SEM gravar prox_data/prox_km, a leitura
+          // (rowToManutencao) zera intervaloDataMeses/intervaloKm e tudo
+          // volta como URGENTE a cada sincronização.
+          prox_data: m.data ? addMeses(m.data, m.intervaloDataMeses ?? 0) : null,
+          prox_km: m.km != null && m.intervaloKm != null ? Math.round(m.km + m.intervaloKm) : null,
         }));
 
         if (heRows.length) {
