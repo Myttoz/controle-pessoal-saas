@@ -327,6 +327,13 @@ export function ImportacaoPage() {
       setLinhaSel({ appChave: chave, csvIndice: csvDaLinha });
     }
   };
+  // Botão direito numa linha desmarca a seleção inteira (sem abrir o menu
+  // do navegador) — assim dá para clicar em outra linha e comparar de novo.
+  const aoDesmarcar = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest('select,input,button')) return;
+    e.preventDefault();
+    setLinhaSel(null);
+  };
   const aoClicarCsv = (indice: number) => {
     const appAtual = linhaSel?.appChave ?? null;
     const appDaLinha = csvParaApp[indice] ?? null;
@@ -613,8 +620,9 @@ export function ImportacaoPage() {
                       <tbody>{lancamentosAppVisiveis.map((l) => (
                         <tr
                           key={l.chave}
-                          title={`Lançamento mensal · ${l.dados.DESCRIÇÃO || ''}`}
+                          title={`Lançamento mensal · ${l.dados.DESCRIÇÃO || ''} · botão direito desmarca a seleção`}
                           onClick={() => aoClicarApp(l.chave)}
+                          onContextMenu={aoDesmarcar}
                           className={`h-[34px] cursor-pointer border-b border-slate-800/60 text-slate-300 ${!vinculadasApp.has(l.chave) ? 'border-l-2 border-l-amber-400 bg-amber-400/20 text-amber-100' : ''} ${linhaSel?.appChave === l.chave ? '!bg-sky-500/25 ring-1 ring-inset ring-sky-400/60' : ''}`}
                         >
                           <td className="whitespace-nowrap h-[34px] px-3 leading-[34px] tabular-nums">{l.dados.DATA || '—'}</td>
@@ -675,8 +683,9 @@ export function ImportacaoPage() {
                         {visiveis.map(({ linha, sugestao, acao }) => (
                           <tr
                             key={linha.indice}
-                            title={sugestao.lancamento ? `Sugestão: ${sugestao.descricaoSugerida} (${sugestao.pontos} pts) · ${sugestao.motivos.join(', ')}` : 'Sem sugestão de vínculo'}
+                            title={`${sugestao.lancamento ? `Sugestão: ${sugestao.descricaoSugerida} (${sugestao.pontos} pts) · ${sugestao.motivos.join(', ')}` : 'Sem sugestão de vínculo'} · botão direito desmarca a seleção`}
                             onClick={() => aoClicarCsv(linha.indice)}
+                            onContextMenu={aoDesmarcar}
                             className={`h-[34px] cursor-pointer border-b border-slate-800/60 text-slate-300 ${divergentesCsv.has(linha.indice) ? 'border-l-2 border-l-amber-400 bg-amber-400/20 text-amber-100' : ''} ${linhaSel?.csvIndice === linha.indice ? '!bg-sky-500/25 ring-1 ring-inset ring-sky-400/60' : ''}`}
                           >
                             <td className="whitespace-nowrap h-[34px] px-3 leading-[34px] text-slate-500">{linha.indice + 1}</td>
@@ -697,7 +706,7 @@ export function ImportacaoPage() {
                         ))}
                       </tbody>
                     </table>
-                    <p className="border-t border-slate-800 px-3 py-1.5 text-[10px] text-amber-300/80">Linhas em âmbar = sem vínculo. Clique nas linhas para comparar; para vincular manualmente, selecione uma de cada lado e clique em “Vincular estas linhas”.</p>
+                    <p className="border-t border-slate-800 px-3 py-1.5 text-[10px] text-amber-300/80">Linhas em âmbar = sem vínculo. Clique para comparar; botão direito na linha desmarca. Para vincular, selecione uma de cada lado e clique em “Vincular estas linhas”.</p>
                   </div>
                 )}
               </section>
