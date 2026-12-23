@@ -4,7 +4,7 @@ import { Botao } from '@/components/Botoes';
 import { Campo, Selecao } from '@/components/Campos';
 import { EstadoVazio } from '@/components/Estados';
 import { ThOrdenavel, type DirecaoOrdem } from '@/components/ThOrdenavel';
-import { formatarMoeda, nomeFormaPgto } from '@/lib/formatar';
+import { formatarMoeda } from '@/lib/formatar';
 import { useStoreAno } from '@/store/storeAno';
 import { useStoreLocal } from '@/store/storeLocal';
 import { useStoreUI } from '@/store/storeUI';
@@ -17,7 +17,7 @@ import { LISTAS, type LancamentoMensal, type SiglaMes } from '@/types/api-types'
 import { SIGLAS, NOMES_MESES, siglaDeAba } from '@/lib/meses';
 
 type CampoOrdem = 'data' | 'descricao' | 'valor' | 'sugestao' | 'motivos' | 'acao';
-type CampoApp = 'appData' | 'appDesc' | 'appCategoria' | 'appForma' | 'appTipo' | 'appQuem' | 'appValor';
+type CampoApp = 'appData' | 'appDesc' | 'appValor';
 
 const COLUNAS: { chave: keyof typeof MAP_VAZIO; rotulo: string }[] = [
   { chave: 'data', rotulo: 'Data' },
@@ -74,6 +74,8 @@ export function ImportacaoPage() {
   // Seleção cruzada: guarda o PAR (linha do app + linha do extrato) para
   // destacar as duas ao clicar em qualquer uma das tabelas.
   const [linhaSel, setLinhaSel] = useState<{ appChave: string | null; csvIndice: number | null } | null>(null);
+  // Vínculos manuais do usuário: índice da linha do extrato -> chave do lançamento.
+  const [vinculosManuais, setVinculosManuais] = useState<Record<number, string>>({});
 
   // Trocar mês/modo zera os filtros da tabela do app (valores do mês anterior somem)
   useEffect(() => {
@@ -132,17 +134,22 @@ export function ImportacaoPage() {
   const todasSugestoes = useMemo<ResultadoImportacao[]>(() => {
     if (!mapPronto) return [];
     return linhasCsv.map((linha) => {
-      const sugestao = sugerirMatch(linha, lancamentos, ano);
+      const sugestaoAuto = sugerirMatch(linha, lancamentos, ano);
+      const chaveMan = vinculosManuais[linha.indice];
+      const lancMan = chaveMan ? lancamentos.find((l) => l.chave === chaveMan) : undefined;
+      const sugestao = lancMan
+        ? { ...sugestaoAuto, lancamento: lancMan, confianca: 'alta' as const, motivos: [...sugestaoAuto.motivos, 'vínculo manual'] }
+        : sugestaoAuto;
       const chave = chaveImportacao(linha);
       if (jaImportadas[chave]) {
         return { linha, sugestao, acao: 'ignorar' as AcaoImportacao };
       }
-      const acao = imp.acoes[linha.indice] ?? acaoSugerida(sugestao);
+      const acao = imp.acoes[linha.indice] ?? (lancMan ? ('vincular' as AcaoImportacao) : acaoSugerida(sugestao));
       return { linha, sugestao, acao };
     });
-  }, [linhasCsv, lancamentos, ano, mapPronto, imp.acoes, jaImportadas]);
+  }, [linhasCsv, lancamentos, ano, mapPronto, imp.acoes, jaImportadas, vinculosManuais]);
 
-  // Só SAÍDAS entram na comparação/gravação (pix recebido, rendi­mentos,
+  // Só SAÍDAS entram na comparação/gravação (pix recebido, rendimentos,
   // reembolsos etc. ficam fora). O sinal da saída é detectado pelos valores
   // que casam com os lançamentos; linhas sem valor válido continuam visíveis.
   const sinalSaida = useMemo(
@@ -242,10 +249,6 @@ export function ImportacaoPage() {
     switch (campo) {
       case 'appData': return l.dados.DATA || '';
       case 'appDesc': return l.dados.OBSERVAÇÃO || l.dados.DESCRIÇÃO || '';
-      case 'appCategoria': return l.dados.CATEGORIA || '';
-      case 'appForma': return nomeFormaPgto(l.dados['FORMA DE PGTO']);
-      case 'appTipo': return l.dados.TIPO || '';
-      case 'appQuem': return l.dados['QUEM PAGA'] || '';
       case 'appValor': return String(Number(l.dados.VALOR) || 0);
     }
   };
@@ -299,11 +302,55 @@ export function ImportacaoPage() {
   }, [sugestoes]);
 
   // Clicar numa linha destaca ELA e a correspondente na outra tabela.
+  // Com uma linha já selecionada de um lado, clicar na outra tabela VINCULA
+  // manualmente as duas (clique repetido no par desfaz).
+  const desfazerAcaoManual = (indice: number) => {
+    const linha = linhasCsv.find((l) => l.indice === indice);
+    if (!linha) return;
+    if (jaImportadas[chaveImportacao(linha)]) imp.setAcao(indice, 'ignorar');
+    else imp.setAcao(indice, acaoSugerida(sugerirMatch(linha, lancamentos, ano)));
+  };
+  const removerManuaisDoApp = (chave: string) =>
+    setVinculosManuais((prev) => {
+      const prox = { ...prev };
+      for (const k of Object.keys(prox)) if (prox[Number(k)] === chave) delete prox[Number(k)];
+      return prox;
+    });
   const aoClicarApp = (chave: string) => {
-    setLinhaSel({ appChave: chave, csvIndice: appParaCsv[chave] ?? null });
+    const csvAtual = linhaSel?.csvIndice ?? null;
+    const csvDaLinha = appParaCsv[chave] ?? null;
+    if (csvAtual != null && csvAtual !== csvDaLinha) {
+      removerManuaisDoApp(chave);
+      setVinculosManuais((prev) => ({ ...prev, [csvAtual]: chave }));
+      imp.setAcao(csvAtual, 'vincular');
+      setLinhaSel({ appChave: chave, csvIndice: csvAtual });
+      toast('sucesso', 'Extrato vinculado manualmente a este lançamento.');
+    } else if (csvAtual != null && vinculosManuais[csvAtual] === chave) {
+      setVinculosManuais((prev) => { const prox = { ...prev }; delete prox[csvAtual]; return prox; });
+      desfazerAcaoManual(csvAtual);
+      setLinhaSel({ appChave: chave, csvIndice: csvAtual });
+      toast('info', 'Vínculo manual desfeito.');
+    } else {
+      setLinhaSel({ appChave: chave, csvIndice: csvDaLinha });
+    }
   };
   const aoClicarCsv = (indice: number) => {
-    setLinhaSel({ appChave: csvParaApp[indice] ?? null, csvIndice: indice });
+    const appAtual = linhaSel?.appChave ?? null;
+    const appDaLinha = csvParaApp[indice] ?? null;
+    if (appAtual && appAtual !== appDaLinha) {
+      removerManuaisDoApp(appAtual);
+      setVinculosManuais((prev) => ({ ...prev, [indice]: appAtual }));
+      imp.setAcao(indice, 'vincular');
+      setLinhaSel({ appChave: appAtual, csvIndice: indice });
+      toast('sucesso', 'Extrato vinculado manualmente a este lançamento.');
+    } else if (appAtual && vinculosManuais[indice] === appAtual) {
+      setVinculosManuais((prev) => { const prox = { ...prev }; delete prox[indice]; return prox; });
+      desfazerAcaoManual(indice);
+      setLinhaSel({ appChave: appAtual, csvIndice: indice });
+      toast('info', 'Vínculo manual desfeito.');
+    } else {
+      setLinhaSel({ appChave: appDaLinha, csvIndice: indice });
+    }
   };
 
   const setAcao = (indice: number, acao: AcaoImportacao) => imp.setAcao(indice, acao);
@@ -325,10 +372,14 @@ export function ImportacaoPage() {
 
   const gravarNovos = async () => {
     if (!ano || novosParaGravar.length === 0) return;
-    if (!defaults.categoria || !defaults.formaPgto || !defaults.tipo || !defaults.quemPaga) {
-      toast('erro', 'Preencha Categoria, Forma de Pgto, Tipo e Quem paga antes de gravar.');
+    if (!defaults.categoria || !defaults.quemPaga) {
+      toast('erro', 'Preencha Categoria e Quem paga antes de gravar.');
       return;
     }
+    // Forma/Tipo derivam do modo (sem seleção manual): PIX <-> Pix/PIX;
+    // cartão <-> XP (ou a forma já salva)/Fatura futura.
+    const tipoDerivado = imp.modo === 'pix' ? 'PIX' : 'Fatura futura';
+    const formaDerivada = defaults.formaPgto || (imp.modo === 'pix' ? 'Pix' : 'XP');
     if (gravando) return;
     setGravando(true);
     const total = novosParaGravar.reduce((s, r) => s + Math.abs(r.linha.valor ?? 0), 0);
@@ -349,8 +400,8 @@ export function ImportacaoPage() {
           CATEGORIA: defaults.categoria as LancamentoMensal['CATEGORIA'],
           VALOR: Math.abs(linha.valor!),
           DESCRIÇÃO: linha.descricao || 'Importado',
-          'FORMA DE PGTO': defaults.formaPgto as LancamentoMensal['FORMA DE PGTO'],
-          TIPO: defaults.tipo as LancamentoMensal['TIPO'],
+          'FORMA DE PGTO': formaDerivada as LancamentoMensal['FORMA DE PGTO'],
+          TIPO: tipoDerivado as LancamentoMensal['TIPO'],
           'QUEM PAGA': defaults.quemPaga as LancamentoMensal['QUEM PAGA'],
           DATA: linha.data,
           OBSERVAÇÃO: obsPartes.join(' · '),
@@ -382,6 +433,7 @@ export function ImportacaoPage() {
     setFiltrosApp({});
     setOrdemApp(null);
     setLinhaSel(null);
+    setVinculosManuais({});
   };
 
   return (
@@ -500,18 +552,6 @@ export function ImportacaoPage() {
                         {LISTAS.CATEGORIA.map((c) => <option key={c} value={c}>{c}</option>)}
                       </Selecao>
                     </Campo>
-                    <Campo rotulo="Forma de Pgto padrão">
-                      <Selecao value={defaults.formaPgto ?? ''} onChange={(e) => setDefault('formaPgto', e.target.value)}>
-                        <option value="">Selecione…</option>
-                        {LISTAS['FORMA DE PGTO'].map((c) => <option key={c} value={c}>{c}</option>)}
-                      </Selecao>
-                    </Campo>
-                    <Campo rotulo="Tipo padrão">
-                      <Selecao value={defaults.tipo ?? ''} onChange={(e) => setDefault('tipo', e.target.value)}>
-                        <option value="">Selecione…</option>
-                        {LISTAS.TIPO.map((c) => <option key={c} value={c}>{c}</option>)}
-                      </Selecao>
-                    </Campo>
                     <Campo rotulo="Quem paga padrão">
                       <Selecao value={defaults.quemPaga ?? ''} onChange={(e) => setDefault('quemPaga', e.target.value)}>
                         <option value="">Selecione…</option>
@@ -553,15 +593,11 @@ export function ImportacaoPage() {
                   <p className="px-3 py-8 text-center text-sm text-slate-500">Nenhum lançamento {comparacao.tipoAlvo} neste mês.</p>
                 ) : (
                   <div className="max-h-[52vh] overflow-auto">
-                    <table className="w-full min-w-[680px] text-sm">
+                    <table className="w-full min-w-[420px] text-sm">
                       <thead className="sticky top-0 z-10">
                         <tr className="h-[34px] border-b border-slate-800 bg-slate-950 text-left text-[11px] uppercase tracking-wider text-slate-500 [&>th]:p-0">
                           <th><ThOrdenavel rotulo="Data" direcao={dirApp('appData')} aoOrdenar={() => alternarOrdemApp('appData')} filtro={filtroApp('appData')} className="h-[34px] px-3 leading-[34px]" /></th>
                           <th><ThOrdenavel rotulo="Observação" direcao={dirApp('appDesc')} aoOrdenar={() => alternarOrdemApp('appDesc')} filtro={filtroApp('appDesc')} className="h-[34px] px-3 leading-[34px]" /></th>
-                          <th><ThOrdenavel rotulo="Categoria" direcao={dirApp('appCategoria')} aoOrdenar={() => alternarOrdemApp('appCategoria')} filtro={filtroApp('appCategoria')} className="h-[34px] px-3 leading-[34px]" /></th>
-                          <th><ThOrdenavel rotulo="Forma de Pgto" direcao={dirApp('appForma')} aoOrdenar={() => alternarOrdemApp('appForma')} filtro={filtroApp('appForma')} className="h-[34px] px-3 leading-[34px]" /></th>
-                          <th><ThOrdenavel rotulo="Tipo" direcao={dirApp('appTipo')} aoOrdenar={() => alternarOrdemApp('appTipo')} filtro={filtroApp('appTipo')} className="h-[34px] px-3 leading-[34px]" /></th>
-                          <th><ThOrdenavel rotulo="Quem paga" direcao={dirApp('appQuem')} aoOrdenar={() => alternarOrdemApp('appQuem')} filtro={filtroApp('appQuem')} className="h-[34px] px-3 leading-[34px]" /></th>
                           <th><ThOrdenavel rotulo="Valor" direcao={dirApp('appValor')} aoOrdenar={() => alternarOrdemApp('appValor')} alinhamento="right" filtro={filtroApp('appValor')} className="h-[34px] px-3 leading-[34px]" /></th>
                         </tr>
                       </thead>
@@ -574,10 +610,6 @@ export function ImportacaoPage() {
                         >
                           <td className="whitespace-nowrap h-[34px] px-3 leading-[34px] tabular-nums">{l.dados.DATA || '—'}</td>
                           <td className="max-w-[220px] truncate h-[34px] px-3 leading-[34px]" title={l.dados.OBSERVAÇÃO || l.dados.DESCRIÇÃO || ''}>{l.dados.OBSERVAÇÃO || l.dados.DESCRIÇÃO || '—'}</td>
-                          <td className="max-w-[140px] truncate h-[34px] px-3 leading-[34px]" title={l.dados.CATEGORIA || ''}>{l.dados.CATEGORIA || '—'}</td>
-                          <td className="max-w-[140px] truncate h-[34px] px-3 leading-[34px]" title={nomeFormaPgto(l.dados['FORMA DE PGTO'])}>{nomeFormaPgto(l.dados['FORMA DE PGTO']) || '—'}</td>
-                          <td className="max-w-[120px] truncate h-[34px] px-3 leading-[34px]" title={l.dados.TIPO || ''}>{l.dados.TIPO || '—'}</td>
-                          <td className="max-w-[120px] truncate h-[34px] px-3 leading-[34px]" title={l.dados['QUEM PAGA'] || ''}>{l.dados['QUEM PAGA'] || '—'}</td>
                           <td className="whitespace-nowrap h-[34px] px-3 leading-[34px] text-right tabular-nums">{formatarMoeda(Number(l.dados.VALOR) || 0)}</td>
                         </tr>
                       ))}</tbody>
@@ -633,7 +665,7 @@ export function ImportacaoPage() {
                         ))}
                       </tbody>
                     </table>
-                    <p className="border-t border-slate-800 px-3 py-1.5 text-[10px] text-amber-300/80">Linhas em âmbar = sem vínculo (possível divergência). Passe o mouse na linha para ver sugestão e motivos.</p>
+                    <p className="border-t border-slate-800 px-3 py-1.5 text-[10px] text-amber-300/80">Linhas em âmbar = sem vínculo. Clique numa linha de cada tabela para vincular manualmente (clique de novo no par para desfazer). Passe o mouse para ver sugestão e motivos.</p>
                   </div>
                 )}
               </section>
