@@ -301,9 +301,9 @@ export function ImportacaoPage() {
     return m;
   }, [sugestoes]);
 
-  // Clicar numa linha destaca ELA e a correspondente na outra tabela.
-  // Com uma linha já selecionada de um lado, clicar na outra tabela VINCULA
-  // manualmente as duas (clique repetido no par desfaz).
+  // Clicar numa linha é só SELEÇÃO para comparar (destaca o par automático/
+  // manual). Vincular manualmente exige o botão "Vincular estas linhas" —
+  // clicar nunca vincula nem desvincula sozinho.
   const desfazerAcaoManual = (indice: number) => {
     const linha = linhasCsv.find((l) => l.indice === indice);
     if (!linha) return;
@@ -319,17 +319,10 @@ export function ImportacaoPage() {
   const aoClicarApp = (chave: string) => {
     const csvAtual = linhaSel?.csvIndice ?? null;
     const csvDaLinha = appParaCsv[chave] ?? null;
+    // Já há uma linha do extrato selecionada e ela não é o par desta:
+    // só troca a seleção do lado do app (para comparar/vincular depois).
     if (csvAtual != null && csvAtual !== csvDaLinha) {
-      removerManuaisDoApp(chave);
-      setVinculosManuais((prev) => ({ ...prev, [csvAtual]: chave }));
-      imp.setAcao(csvAtual, 'vincular');
       setLinhaSel({ appChave: chave, csvIndice: csvAtual });
-      toast('sucesso', 'Extrato vinculado manualmente a este lançamento.');
-    } else if (csvAtual != null && vinculosManuais[csvAtual] === chave) {
-      setVinculosManuais((prev) => { const prox = { ...prev }; delete prox[csvAtual]; return prox; });
-      desfazerAcaoManual(csvAtual);
-      setLinhaSel({ appChave: chave, csvIndice: csvAtual });
-      toast('info', 'Vínculo manual desfeito.');
     } else {
       setLinhaSel({ appChave: chave, csvIndice: csvDaLinha });
     }
@@ -338,19 +331,35 @@ export function ImportacaoPage() {
     const appAtual = linhaSel?.appChave ?? null;
     const appDaLinha = csvParaApp[indice] ?? null;
     if (appAtual && appAtual !== appDaLinha) {
-      removerManuaisDoApp(appAtual);
-      setVinculosManuais((prev) => ({ ...prev, [indice]: appAtual }));
-      imp.setAcao(indice, 'vincular');
       setLinhaSel({ appChave: appAtual, csvIndice: indice });
-      toast('sucesso', 'Extrato vinculado manualmente a este lançamento.');
-    } else if (appAtual && vinculosManuais[indice] === appAtual) {
-      setVinculosManuais((prev) => { const prox = { ...prev }; delete prox[indice]; return prox; });
-      desfazerAcaoManual(indice);
-      setLinhaSel({ appChave: appAtual, csvIndice: indice });
-      toast('info', 'Vínculo manual desfeito.');
     } else {
       setLinhaSel({ appChave: appDaLinha, csvIndice: indice });
     }
+  };
+
+  const selApp = linhaSel?.appChave ? lancamentos.find((l) => l.chave === linhaSel.appChave) : undefined;
+  const selCsv = linhaSel?.csvIndice != null ? linhasCsv[linhaSel.csvIndice] : undefined;
+  const parVinculado = !!(
+    linhaSel?.csvIndice != null && linhaSel.appChave &&
+    csvParaApp[linhaSel.csvIndice] === linhaSel.appChave
+  );
+  const parManual = !!(
+    linhaSel?.csvIndice != null && linhaSel.appChave &&
+    vinculosManuais[linhaSel.csvIndice] === linhaSel.appChave
+  );
+  const vincularSelecionados = () => {
+    if (!linhaSel?.appChave || linhaSel.csvIndice == null) return;
+    removerManuaisDoApp(linhaSel.appChave);
+    setVinculosManuais((prev) => ({ ...prev, [linhaSel.csvIndice as number]: linhaSel.appChave as string }));
+    imp.setAcao(linhaSel.csvIndice, 'vincular');
+    toast('sucesso', 'Extrato vinculado manualmente a este lançamento.');
+  };
+  const desfazerVinculoSelecionado = () => {
+    if (linhaSel?.csvIndice == null) return;
+    const indice = linhaSel.csvIndice;
+    setVinculosManuais((prev) => { const prox = { ...prev }; delete prox[indice]; return prox; });
+    desfazerAcaoManual(indice);
+    toast('info', 'Vínculo manual desfeito.');
   };
 
   const setAcao = (indice: number, acao: AcaoImportacao) => imp.setAcao(indice, acao);
@@ -625,6 +634,29 @@ export function ImportacaoPage() {
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">Extrato importado</h3>
                   <span className="text-[10px] text-slate-500">{visiveis.length} linha(s)</span>
                 </header>
+                {linhaSel?.appChave && linhaSel.csvIndice != null && (
+                  <div className="flex flex-wrap items-center gap-2 border-b border-sky-800/40 bg-sky-950/30 px-3 py-1.5 text-xs">
+                    <span className="text-slate-300">
+                      Selecionado: extrato #{linhaSel.csvIndice + 1}
+                      {selCsv?.valor != null ? ` · ${formatarMoeda(Math.abs(selCsv.valor))}` : ''}
+                      {' ↔ '}
+                      lançamento {selApp?.dados.DATA ? `${selApp.dados.DATA.split('-').reverse().join('/')} · ` : ''}{formatarMoeda(Number(selApp?.dados.VALOR) || 0)}
+                    </span>
+                    {parVinculado ? (
+                      parManual ? (
+                        <button type="button" onClick={desfazerVinculoSelecionado} className="rounded border border-rose-700/60 px-2 py-1 font-medium text-rose-300 transition hover:bg-rose-500/10">
+                          Desfazer vínculo manual
+                        </button>
+                      ) : (
+                        <span className="text-slate-500">já vinculados automaticamente</span>
+                      )
+                    ) : (
+                      <button type="button" onClick={vincularSelecionados} className="flex items-center gap-1 rounded border border-emerald-700/60 px-2 py-1 font-medium text-emerald-300 transition hover:bg-emerald-500/10">
+                        <Link2 className="h-3.5 w-3.5" /> Vincular estas linhas
+                      </button>
+                    )}
+                  </div>
+                )}
                 {visiveis.length === 0 ? (
                   <p className="px-3 py-8 text-center text-sm text-slate-500">Nenhuma linha com este filtro.</p>
                 ) : (
@@ -665,7 +697,7 @@ export function ImportacaoPage() {
                         ))}
                       </tbody>
                     </table>
-                    <p className="border-t border-slate-800 px-3 py-1.5 text-[10px] text-amber-300/80">Linhas em âmbar = sem vínculo. Clique numa linha de cada tabela para vincular manualmente (clique de novo no par para desfazer). Passe o mouse para ver sugestão e motivos.</p>
+                    <p className="border-t border-slate-800 px-3 py-1.5 text-[10px] text-amber-300/80">Linhas em âmbar = sem vínculo. Clique nas linhas para comparar; para vincular manualmente, selecione uma de cada lado e clique em “Vincular estas linhas”.</p>
                   </div>
                 )}
               </section>
