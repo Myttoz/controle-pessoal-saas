@@ -20,6 +20,8 @@ import { HorasExtrasPage } from '@/features/horasextras/HorasExtrasPage';
 import { KanbanPage } from '@/features/kanban/KanbanPage';
 import { KanbanCategoriaPage } from '@/features/kanban/KanbanCategoriaPage';
 import { LancamentosPage } from '@/features/lancamentos/LancamentosPage';
+import { LancamentosAutoPage } from '@/features/lancamentosauto/LancamentosAutoPage';
+import { CartoesPage } from '@/features/cartoes/CartoesPage';
 import { LembretesPage } from '@/features/lembretes/LembretesPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { RecuperarSenhaPage } from '@/features/auth/RecuperarSenhaPage';
@@ -120,6 +122,8 @@ export default function App() {
     () => ({
       dashboard: <DashboardPage />,
       lancamentos: <LancamentosPage />,
+      lancamentosauto: <LancamentosAutoPage />,
+      cartoes: <CartoesPage />,
       kanban: <KanbanPage />,
       kanbanCategoria: <KanbanCategoriaPage />,
       pagamentos: <PagamentosPage />,

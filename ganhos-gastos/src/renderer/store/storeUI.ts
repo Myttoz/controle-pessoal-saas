@@ -9,6 +9,8 @@ import { mesAtual } from '@/lib/meses';
 export type Pagina =
   | 'dashboard'
   | 'lancamentos'
+  | 'lancamentosauto'
+  | 'cartoes'
   | 'kanban'
   | 'kanbanCategoria'
   | 'pagamentos'
