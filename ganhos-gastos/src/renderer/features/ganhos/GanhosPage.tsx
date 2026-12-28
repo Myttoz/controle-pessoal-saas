@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { Banknote, Download, Pencil, Wallet } from 'lucide-react';
+import { Banknote, Download, FileText, Pencil, Wallet } from 'lucide-react';
 import type { LinhaSalario, Registro } from '@/types/api-types';
 import { AreaErro, Carregando, EstadoVazio } from '@/components/Estados';
 import { arredondar2, formatarMoeda } from '@/lib/formatar';
@@ -39,7 +39,8 @@ function Num({
 
 const DICA_CALCULADA = 'Calculado automaticamente pelos Serviços (aba Extras) — não editável';
 const DICA_HORA_AUTO = 'Calculado pelos plantões (CCT sábado/domingo + excedente a 100% + sobre aviso a 50%) + ponto eletrônico do mês (a 100%)';
-const DICA_INFORMATIVA = 'Coluna informativa — não entra no cálculo do salário';
+const DICA_AJUDA = 'Ajuda de custo é informativa — já está incluída no salário base e não entra no TOTAL GANHOS';
+const DICA_TICKET = 'Ticket é informativo — já está incluído no salário base e não entra no TOTAL GANHOS';
 const DICA_TOTAL_APP = 'Recalculado pelo app — o TICKET (informativo) não entra';
 
 function numero(valor: number | undefined | null): number {
@@ -149,24 +150,24 @@ export function GanhosPage() {
     };
   }, [registros, horaExtraMes]);
 
-  // Exporta CSV (mês a mês) só com o que entra no salário: base, 13º, férias,
-  // horas extras (calculada), outros e observação. Ajuda de custo e ticket
-  // (informativos, já incluídos no salário) ficam de fora.
+  // Exporta CSV/PDF (mês a mês) só com o que entra no salário: base, 13º,
+  // férias, freelance, outros e observação. Horas extras, ajuda de custo e
+  // ticket são informativos (já incluídos no salário) e ficam de fora.
+  const registrosOrdenados = () =>
+    [...registros].sort((a, b) => SIGLAS.indexOf(a.dados['MÊS']) - SIGLAS.indexOf(b.dados['MÊS']));
+
   const exportarCsv = () => {
     if (!snapshot || registros.length === 0) return;
-    const ordenados = [...registros].sort(
-      (a, b) => SIGLAS.indexOf(a.dados['MÊS']) - SIGLAS.indexOf(b.dados['MÊS']),
-    );
     const linhas: string[][] = [
-      ['Mês', 'Salário base', '13º', 'Férias', 'Horas extras', 'Outros', 'Observação'],
-      ...ordenados.map((r) => {
+      ['Mês', 'Salário base', '13º', 'Férias', 'Freelance', 'Outros', 'Observação'],
+      ...registrosOrdenados().map((r) => {
         const d = r.dados;
         return [
           NOMES_MESES[d['MÊS']] ?? d['MÊS'],
           fmtNumCsv(numero(d['SALÁRIO BASE'])),
           fmtNumCsv(numero(d['13º'])),
           fmtNumCsv(numero(d['FÉRIAS'])),
-          fmtNumCsv(horaExtraDe(d['MÊS'])),
+          fmtNumCsv(numero(d.FREELANCE)),
           fmtNumCsv(numero(d.OUTROS)),
           d.OBSERVAÇÃO || '',
         ];
@@ -178,13 +179,55 @@ export function GanhosPage() {
         fmtNumCsv(totais.base),
         fmtNumCsv(totais.decimo),
         fmtNumCsv(totais.ferias),
-        fmtNumCsv(totais.hora),
+        fmtNumCsv(totais.freelance),
         fmtNumCsv(totais.outros),
         '',
       ]);
     }
     baixarCsv(`recebidos-${snapshot.ano}.csv`, linhas);
     toast('sucesso', 'CSV exportado.');
+  };
+
+  const exportarPdf = () => {
+    if (!snapshot || registros.length === 0) return;
+    const esc = (v: string) =>
+      v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const linhasHtml = registrosOrdenados()
+      .map((r) => {
+        const d = r.dados;
+        return `<tr><td>${esc(NOMES_MESES[d['MÊS']] ?? d['MÊS'])}</td>` +
+          `<td class="n">${esc(formatarMoeda(numero(d['SALÁRIO BASE'])))}</td>` +
+          `<td class="n">${esc(formatarMoeda(numero(d['13º'])))}</td>` +
+          `<td class="n">${esc(formatarMoeda(numero(d['FÉRIAS'])))}</td>` +
+          `<td class="n">${esc(formatarMoeda(numero(d.FREELANCE)))}</td>` +
+          `<td class="n">${esc(formatarMoeda(numero(d.OUTROS)))}</td>` +
+          `<td>${esc(d.OBSERVAÇÃO || '—')}</td></tr>`;
+      })
+      .join('');
+    const totalHtml = totais
+      ? `<tr class="total"><td>TOTAL</td><td class="n">${esc(formatarMoeda(totais.base))}</td>` +
+        `<td class="n">${esc(formatarMoeda(totais.decimo))}</td><td class="n">${esc(formatarMoeda(totais.ferias))}</td>` +
+        `<td class="n">${esc(formatarMoeda(totais.freelance))}</td><td class="n">${esc(formatarMoeda(totais.outros))}</td><td></td></tr>`
+      : '';
+    const html =
+      `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">` +
+      `<title>Recebidos ${snapshot.ano}</title>` +
+      `<style>body{font-family:Arial,sans-serif;margin:24px;color:#111}h1{font-size:18px;margin:0 0 12px}` +
+      `table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:6px 8px;font-size:13px}` +
+      `th{background:#ececec;text-align:left}.n{text-align:right}.total{font-weight:bold;background:#f3f3f3}` +
+      `@media print{body{margin:10mm}}</style></head><body>` +
+      `<h1>Recebidos — ${snapshot.ano}</h1>` +
+      `<table><thead><tr><th>Mês</th><th class="n">Salário base</th><th class="n">13º</th>` +
+      `<th class="n">Férias</th><th class="n">Freelance</th><th class="n">Outros</th><th>Observação</th></tr></thead>` +
+      `<tbody>${linhasHtml}${totalHtml}</tbody></table>` +
+      `<script>window.onload=function(){window.print();};</script></body></html>`;
+    const win = window.open('', '_blank');
+    if (!win) {
+      toast('erro', 'Permita popups para exportar o PDF.');
+      return;
+    }
+    win.document.write(html);
+    win.document.close();
   };
 
   if (!snapshot) {
@@ -215,14 +258,24 @@ export function GanhosPage() {
         </div>
         <div className="flex items-center gap-3">
           {abaInterna === 'salario' && registros.length > 0 && (
-            <Botao
-              icone={Download}
-              tamanho="sm"
-              onClick={exportarCsv}
-              title="Exportar CSV: mês, salário base, 13º, férias, horas extras, outros e observação (sem ajuda de custo e ticket, já incluídos no salário)"
-            >
-              Exportar CSV
-            </Botao>
+            <>
+              <Botao
+                icone={Download}
+                tamanho="sm"
+                onClick={exportarCsv}
+                title="Exportar CSV: mês, salário base, 13º, férias, freelance, outros e observação (sem horas extras, ajuda de custo e ticket, já incluídos no salário)"
+              >
+                Exportar CSV
+              </Botao>
+              <Botao
+                icone={FileText}
+                tamanho="sm"
+                onClick={exportarPdf}
+                title="Exportar PDF: mesmas colunas do CSV (abre a impressão do navegador para salvar em PDF)"
+              >
+                Exportar PDF
+              </Botao>
+            </>
           )}
           <p className="text-xs text-slate-500">
             {salario?.aba ?? `Salário ${snapshot.ano}`}
@@ -253,14 +306,14 @@ export function GanhosPage() {
                   <th className="px-3 py-2.5 text-right font-semibold">Salário base</th>
                   <th className="px-3 py-2.5 text-right font-semibold">13º</th>
                   <th className="px-3 py-2.5 text-right font-semibold">Férias</th>
-                  <th className="px-3 py-2.5 text-right font-semibold" title={DICA_INFORMATIVA}>
+                  <th className="px-3 py-2.5 text-right font-semibold" title={DICA_AJUDA}>
                     Ajuda custo
                   </th>
-                  <th className="px-3 py-2.5 text-right font-semibold" title={DICA_INFORMATIVA}>
+                  <th className="px-3 py-2.5 text-right font-semibold" title={DICA_HORA_AUTO}>
                     Hora extra
                   </th>
                   <th className="px-3 py-2.5 text-right font-semibold">Outros</th>
-                  <th className="px-3 py-2.5 text-right font-semibold" title={DICA_INFORMATIVA}>
+                  <th className="px-3 py-2.5 text-right font-semibold" title={DICA_TICKET}>
                     Ticket
                   </th>
                   <th className="px-3 py-2.5 text-right font-semibold text-slate-600">
@@ -289,10 +342,10 @@ export function GanhosPage() {
                       <td className="px-3 py-2.5 text-right tabular-nums"><Num valor={d['SALÁRIO BASE']} /></td>
                       <td className="px-3 py-2.5 text-right tabular-nums"><Num valor={d['13º']} /></td>
                       <td className="px-3 py-2.5 text-right tabular-nums"><Num valor={d['FÉRIAS']} /></td>
-                      <td className="px-3 py-2.5 text-right tabular-nums"><Num valor={d['AJUDA CUSTO (info)']} dica={DICA_INFORMATIVA} /></td>
+                      <td className="px-3 py-2.5 text-right tabular-nums"><Num valor={d['AJUDA CUSTO (info)']} dica={DICA_AJUDA} /></td>
                       <td className="px-3 py-2.5 text-right tabular-nums"><Num valor={horaExtraDe(d['MÊS'])} dica={DICA_HORA_AUTO} /></td>
                       <td className="px-3 py-2.5 text-right tabular-nums"><Num valor={d['OUTROS']} /></td>
-                      <td className="px-3 py-2.5 text-right tabular-nums"><Num valor={d['TICKET']} dica={DICA_INFORMATIVA} /></td>
+                      <td className="px-3 py-2.5 text-right tabular-nums"><Num valor={d['TICKET']} dica={DICA_TICKET} /></td>
                       <td className="px-3 py-2.5 text-right tabular-nums"><Num valor={d['FREELANCE']} dica={DICA_CALCULADA} /></td>
                       <td className="px-3 py-2.5 text-right font-semibold tabular-nums"><Num valor={totalGanhosDe(d)} dica={DICA_TOTAL_APP} /></td>
                       <td className="px-4 py-2.5">
@@ -319,11 +372,11 @@ export function GanhosPage() {
                     <td className="px-3 py-2.5 text-right tabular-nums text-slate-300">{formatarMoeda(totais.base)}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums text-slate-300">{formatarMoeda(totais.decimo)}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums text-slate-300">{formatarMoeda(totais.ferias)}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-slate-500">{formatarMoeda(totais.ajuda)}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-slate-500">{formatarMoeda(totais.hora)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-slate-500" title={DICA_AJUDA}>{formatarMoeda(totais.ajuda)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-slate-500" title={DICA_HORA_AUTO}>{formatarMoeda(totais.hora)}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums text-slate-300">{formatarMoeda(totais.outros)}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-slate-500">{formatarMoeda(totais.ticket)}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-slate-500">{formatarMoeda(totais.freelance)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-slate-500" title={DICA_TICKET}>{formatarMoeda(totais.ticket)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-slate-500" title={DICA_CALCULADA}>{formatarMoeda(totais.freelance)}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums text-emerald-300" title="TOTAL GANHOS é recalculado pelo app a partir da base + 13º + férias + outros + freelance — TICKET, AJUDA DE CUSTO e HORA EXTRA são informativos e não entram na conta. FREELANCE vem dos Serviços lançados na aba Extras (mesmo mês); HORA EXTRA vem da soma dos plantões e do ponto eletrônico do mês.">{formatarMoeda(totais.totalGanhos)}</td>
                     <td />
                   </tr>
