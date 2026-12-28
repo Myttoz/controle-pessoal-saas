@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { Banknote, Pencil, Wallet } from 'lucide-react';
+import { Banknote, Download, Pencil, Wallet } from 'lucide-react';
 import type { LinhaSalario, Registro } from '@/types/api-types';
 import { AreaErro, Carregando, EstadoVazio } from '@/components/Estados';
 import { arredondar2, formatarMoeda } from '@/lib/formatar';
+import { Botao } from '@/components/Botoes';
 import { NOMES_MESES, SIGLAS } from '@/lib/meses';
 import { horaExtraPorMes } from '@/lib/calculos';
 import { useSnapshot } from '@/hooks/useRegistrosFiltrados';
@@ -62,11 +63,34 @@ function totalGanhosDe(d: LinhaSalario): number {
   );
 }
 
+/** Escapa célula para CSV (; + BOM, padrão pt-BR do Excel), com guarda anti-fórmula em texto. */
+function escapeCsv(valor: string | number): string {
+  let s = String(valor ?? '');
+  if (/^[=+@]/.test(s)) s = `'${s}`;
+  if (/[;"\n,]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+function baixarCsv(nome: string, linhas: string[][]): void {
+  const csv = '\uFEFF' + linhas.map((l) => l.map(escapeCsv).join(';')).join('\r\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nome;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+const fmtNumCsv = (v: number) =>
+  (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 export function GanhosPage() {
   const snapshot = useSnapshot();
   const carregando = useStoreAno((s) => s.carregando);
   const erro = useStoreAno((s) => s.erro);
   const revalidar = useStoreAno((s) => s.revalidar);
+  const toast = useStoreUI((s) => s.toast);
 
   // dados locais para a HORA EXTRA (info) ao vivo:
   // soma dos plantões do mês + ponto eletrônico do mês
@@ -125,6 +149,44 @@ export function GanhosPage() {
     };
   }, [registros, horaExtraMes]);
 
+  // Exporta CSV (mês a mês) só com o que entra no salário: base, 13º, férias,
+  // horas extras (calculada), outros e observação. Ajuda de custo e ticket
+  // (informativos, já incluídos no salário) ficam de fora.
+  const exportarCsv = () => {
+    if (!snapshot || registros.length === 0) return;
+    const ordenados = [...registros].sort(
+      (a, b) => SIGLAS.indexOf(a.dados['MÊS']) - SIGLAS.indexOf(b.dados['MÊS']),
+    );
+    const linhas: string[][] = [
+      ['Mês', 'Salário base', '13º', 'Férias', 'Horas extras', 'Outros', 'Observação'],
+      ...ordenados.map((r) => {
+        const d = r.dados;
+        return [
+          NOMES_MESES[d['MÊS']] ?? d['MÊS'],
+          fmtNumCsv(numero(d['SALÁRIO BASE'])),
+          fmtNumCsv(numero(d['13º'])),
+          fmtNumCsv(numero(d['FÉRIAS'])),
+          fmtNumCsv(horaExtraDe(d['MÊS'])),
+          fmtNumCsv(numero(d.OUTROS)),
+          d.OBSERVAÇÃO || '',
+        ];
+      }),
+    ];
+    if (totais) {
+      linhas.push([
+        'TOTAL',
+        fmtNumCsv(totais.base),
+        fmtNumCsv(totais.decimo),
+        fmtNumCsv(totais.ferias),
+        fmtNumCsv(totais.hora),
+        fmtNumCsv(totais.outros),
+        '',
+      ]);
+    }
+    baixarCsv(`recebidos-${snapshot.ano}.csv`, linhas);
+    toast('sucesso', 'CSV exportado.');
+  };
+
   if (!snapshot) {
     if (carregando) return <Carregando />;
     if (erro) return <AreaErro mensagem={erro} aoTentar={() => void revalidar()} />;
@@ -151,9 +213,21 @@ export function GanhosPage() {
             </button>
           ))}
         </div>
-        <p className="text-xs text-slate-500">
-          {salario?.aba ?? `Salário ${snapshot.ano}`}
-        </p>
+        <div className="flex items-center gap-3">
+          {abaInterna === 'salario' && registros.length > 0 && (
+            <Botao
+              icone={Download}
+              tamanho="sm"
+              onClick={exportarCsv}
+              title="Exportar CSV: mês, salário base, 13º, férias, horas extras, outros e observação (sem ajuda de custo e ticket, já incluídos no salário)"
+            >
+              Exportar CSV
+            </Botao>
+          )}
+          <p className="text-xs text-slate-500">
+            {salario?.aba ?? `Salário ${snapshot.ano}`}
+          </p>
+        </div>
       </div>
 
       {abaInterna === 'extras' ? (
