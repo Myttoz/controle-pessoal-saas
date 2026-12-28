@@ -25,14 +25,14 @@ const CAMPOS: { campo: CamposNumericos; rotulo: string; informativo?: boolean; d
     campo: 'AJUDA CUSTO (info)',
     rotulo: 'Ajuda custo (info)',
     informativo: true,
-    dica: 'Coluna informativa — não entra no cálculo do salário',
+    dica: 'Ajuda de custo é informativa — já está incluída no salário base e não entra no TOTAL GANHOS',
   },
   { campo: 'OUTROS', rotulo: 'Outros' },
   {
     campo: 'TICKET',
     rotulo: 'Ticket (info)',
     informativo: true,
-    dica: 'Coluna informativa — não entra no cálculo do salário',
+    dica: 'Ticket é informativo — já está incluído no salário base e não entra no TOTAL GANHOS',
   },
 ];
 
@@ -118,35 +118,35 @@ export function FormSalario({
         </>
       }
     >
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div
+        className="grid gap-4 sm:grid-cols-2"
+        title="TICKET, AJUDA DE CUSTO e HORA EXTRA (info) são informativos e não entram no TOTAL GANHOS. HORA EXTRA é calculada pelo app (plantões com CCT do fim de semana + ponto eletrônico a 100%). FREELANCE vem dos Serviços da aba Extras (mesmo mês) e não é editado."
+      >
         {CAMPOS.map(({ campo, rotulo, informativo, dica }) => (
-          <Campo
-            key={campo}
-            rotulo={`${rotulo}${informativo ? '' : ' (R$)'}`}
-            dica={dica}
-          >
-            <EntradaMoeda
-              value={valores[campo]}
-              onChange={(digitos) =>
-                setValores((atual) => ({ ...atual, [campo]: digitos }))
-              }
-              placeholder="0,00"
-            />
-          </Campo>
+          <div key={campo} title={dica}>
+            <Campo rotulo={`${rotulo}${informativo ? '' : ' (R$)'}`}>
+              <EntradaMoeda
+                value={valores[campo]}
+                onChange={(digitos) =>
+                  setValores((atual) => ({ ...atual, [campo]: digitos }))
+                }
+                placeholder="0,00"
+              />
+            </Campo>
+          </div>
         ))}
 
-        <Campo
-          rotulo="Hora extra (info)"
-          dica="Calculada automaticamente pelo app. Não entra no cálculo do salário."
-        >
-          <input
-            type="text"
-            readOnly
-            disabled
-            value={formatarMoeda(horaExtra)}
-            className="block w-full cursor-not-allowed rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5 text-right text-sm tabular-nums text-slate-500 outline-none"
-          />
-        </Campo>
+        <div title="Hora extra calculada automaticamente pelo app (plantões com CCT do fim de semana + ponto eletrônico a 100%). Informativa — não entra no TOTAL GANHOS.">
+          <Campo rotulo="Hora extra (info)">
+            <input
+              type="text"
+              readOnly
+              disabled
+              value={formatarMoeda(horaExtra)}
+              className="block w-full cursor-not-allowed rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5 text-right text-sm tabular-nums text-slate-500 outline-none"
+            />
+          </Campo>
+        </div>
 
         <Campo rotulo="Observação" className="sm:col-span-2">
           <Entrada
@@ -158,11 +158,6 @@ export function FormSalario({
       </div>
 
       {erros && <p className="mt-3 text-sm text-rose-400">{erros}</p>}
-
-      <p className="mt-4 rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs text-slate-500" title="O TICKET e a HORA EXTRA (info) são informativos: a hora extra é calculada automaticamente (plantões com CCT do fim de semana + ponto eletrônico do mês a 100%) e não entra no TOTAL GANHOS. A coluna FREELANCE vem dos Serviços lançados na aba Extras (mesmo mês) e também não é editada.">O <strong>TICKET</strong> e a <strong>HORA EXTRA (info)</strong> são informativos: a hora
-        extra é calculada automaticamente (plantões com CCT do fim de semana + ponto eletrônico do mês a 100%) e não
-        entra no TOTAL GANHOS. A coluna <strong>FREELANCE</strong> vem dos
-        Serviços lançados na aba <strong>Extras</strong> (mesmo mês) e também não é editada.</p>
     </Modal>
   );
 }

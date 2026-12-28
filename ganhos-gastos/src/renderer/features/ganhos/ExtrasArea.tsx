@@ -181,7 +181,10 @@ export function ExtrasArea() {
   ) => ({ opcoes, selecionados, aoAlternar, aoLimpar });
 
   return (
-    <div className="space-y-3">
+    <div
+      className="space-y-3"
+      title={ehServico ? "O total de cada serviço (ganhos peças + ganhos serviços − minhas despesas) entra automaticamente como FREELANCE na aba Salário do mês correspondente. A coluna 'Despesas cliente' é informativa e não entra nos cálculos. Novos campos exigem a migração sql/002-servicos-extras.sql (uma vez no SQL Editor do Supabase)." : undefined}
+    >
       {/* abas internas + novo */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-1.5">
@@ -210,14 +213,6 @@ export function ExtrasArea() {
           {ehServico ? 'Novo serviço' : 'Novo extra de gastos'}
         </Botao>
       </div>
-
-      {ehServico && (
-        <p className="text-[11px] leading-relaxed text-slate-500" title="O total de cada serviço (ganhos peças + ganhos serviços − minhas despesas) entra automaticamente como FREELANCE na aba Salário do mês correspondente. A coluna 'Despesas cliente' é informativa e não entra nos cálculos. Novos campos exigem a migração sql/002-servicos-extras.sql (uma vez no SQL Editor do Supabase).">O total de cada serviço (ganhos peças + ganhos serviços − minhas despesas) entra
-          automaticamente como <strong>FREELANCE</strong> na aba Salário do mês correspondente.
-          A coluna "Despesas cliente" é informativa e não entra nos cálculos. Novos campos exigem
-          a migração <code className="rounded bg-slate-800 px-1 py-0.5 text-slate-300">sql/002-servicos-extras.sql</code>{' '}
-          (uma vez no SQL Editor do Supabase).</p>
-      )}
 
       {/* ---------- busca + limpeza ---------- */}
       <div className="flex flex-wrap items-center gap-2">
@@ -394,9 +389,8 @@ export function ExtrasArea() {
               </tbody>
               <tfoot>
                 <tr className="bg-slate-950/50 text-sm">
-                  <td className="px-4 py-2.5 text-slate-500" colSpan={8}>
-                    {registros.length} de {registrosBase.length} serviço(s)
-                    {temFiltroAtivo ? ' (filtrados) · ' : ' · '}o mês vem da data — alimenta o FREELANCE
+                  <td className="px-4 py-2.5 text-slate-500" colSpan={8} title="O mês vem da data — alimenta o FREELANCE na aba Salário">
+                    {registros.length} de {registrosBase.length} serviço(s){temFiltroAtivo ? ' (filtrados)' : ''}
                   </td>
                   <td className="px-4 py-2.5 text-right font-semibold text-emerald-300">
                     {formatarMoeda(total)}
