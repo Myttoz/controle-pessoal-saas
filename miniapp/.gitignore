@@ -1,0 +1,6 @@
+# Build local (o APK versionado é lancamentos-auto.apk na raiz desta pasta)
+.gradle/
+app/build/
+local.properties
+*.iml
+.idea/
