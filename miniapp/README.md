@@ -32,6 +32,9 @@ Instruções de instalação: `~/Documentos/Pessoal/miniapp-instrucoes.txt`.
 - A descrição vinda da notificação vai para o campo **OBSERVAÇÃO**;
   o campo **Descrição** começa vazio no popup para o usuário preencher.
 - A aba **Cartões** permanece como configuração (forma/tipo por banco).
-- Formatos conhecidos: XP compra aprovada (print em 29/12/2026). Nubank e
-  Mercado Pago: ajustar `Parser.kt` quando chegarem os prints.
+- Formatos conhecidos: XP compra aprovada (print em 29/12/2026) e **Pix do
+  Mercado Pago via Gmail** (print em 30/12/2026: título do remetente
+  “Mercado Pago”, texto “Seu Pix foi enviado / Seu Pix de R$ X foi enviado /
+  data e hora / <destinatário> / CPF mascarado”; valor pode vir sem
+  centavos). Nubank: ajustar `Parser.kt` quando chegar o print.
 - Carteira do Google/Google Pay é sempre ignorada (duplica a compra).

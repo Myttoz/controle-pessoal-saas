@@ -22,11 +22,14 @@ object Parser {
         "android",
     )
 
-    private val RE_DINHEIRO = Regex("""R\$\s?([\d.]+,\d{2})""")
+    private val RE_DINHEIRO = Regex("""R\$\s?([\d.]+(?:,\d{2})?)""")
     private val RE_XP_COMPRA = Regex("""Compra de R\$\s?([\d.]+,\d{2}) APROVADA em (.+?)(?: via cartão digital| via cart|$|\.)""", RegexOption.IGNORE_CASE)
 
-    fun parseValorBr(s: String): Double? =
-        s.replace(".", "").replace(",", ".").toDoubleOrNull()
+    fun parseValorBr(s: String): Double? {
+        val t = s.trim()
+        val norm = if (t.contains(",")) t.replace(".", "").replace(",", ".") else t.replace(".", "")
+        return norm.toDoubleOrNull()
+    }
 
     private fun bancoDe(pkg: String, titulo: String, texto: String): String {
         val t = "$pkg $titulo $texto".lowercase()
@@ -67,7 +70,7 @@ object Parser {
         val lower = tudo.lowercase()
         // Definitivo: Pix RECEBIDO não vira lançamento (só compras/pagamentos).
         if (lower.contains("pix recebido") || lower.contains("recebeu um pix")) return null
-        val ehPixEnviado = lower.contains("pix enviado") || lower.contains("enviou um pix") || lower.contains("pix aprovado")
+        val ehPixEnviado = lower.contains("pix enviado") || lower.contains("pix foi enviado") || lower.contains("enviou um pix") || lower.contains("pix aprovado")
         val ehCompra = !ehPixEnviado &&
             (lower.contains("aprovada") || lower.contains("compra de r$") || lower.contains("compra aprovada"))
         if (!ehPixEnviado && !ehCompra) return null
@@ -80,6 +83,7 @@ object Parser {
 
     private fun descricaoDe(titulo: String, texto: String, enviado: Boolean): String? {
         val padroes = if (enviado) listOf(
+            Regex("""(?i)às\s*\d{1,2}:\d{2}(?::\d{2})?\.\s*([^\n]{2,60})"""),
             Regex("""(?i)(?:para|pra)\s+(.{2,60}?)(?:\. link|via|$|\d{3}\b)"""),
             Regex("""(?i)enviou um pix[^:]*:\s*(.{2,60})"""),
         ) else listOf(
