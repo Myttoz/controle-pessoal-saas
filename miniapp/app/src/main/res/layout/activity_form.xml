@@ -53,7 +53,9 @@
             android:id="@+id/etDescricao"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="#f1f5f9" />
+            android:hint="Ex.: Cemig, mercado…"
+            android:textColor="#f1f5f9"
+            android:textColorHint="#64748b" />
 
         <TextView
             android:layout_width="match_parent"

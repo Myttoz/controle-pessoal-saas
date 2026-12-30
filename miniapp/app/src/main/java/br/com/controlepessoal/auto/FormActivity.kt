@@ -44,7 +44,9 @@ class FormActivity : Activity() {
 
         findViewById<TextView>(R.id.txtOrigem).text = "Origem: ${p.banco} · ${p.texto.take(120)}"
         etValor.setText(String.format(Locale("pt", "BR"), "%.2f", p.valor))
-        etDescricao.setText(p.descricao)
+        // Definitivo: a descrição da notificação vai para OBSERVAÇÃO;
+        // DESCRIÇÃO começa vazia para o usuário preencher ao aprovar.
+        etObs.setText(p.descricao)
         etData.setText(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(p.quando)))
 
         fun adapter(lista: List<String>): ArrayAdapter<String> =
@@ -99,7 +101,7 @@ class FormActivity : Activity() {
                     if (r.ok) {
                         Pendentes.remove(this, p.id)
                         Notificacoes.cancelar(this, p.id)
-                        Toast.makeText(this, "Lançamento salvo nos Automáticos.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "Lançamento salvo.", Toast.LENGTH_SHORT).show()
                         finish()
                     } else {
                         Toast.makeText(this, "Falha ao salvar: ${r.mensagem.take(140)}", Toast.LENGTH_LONG).show()

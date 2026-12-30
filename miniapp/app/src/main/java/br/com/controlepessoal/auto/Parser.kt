@@ -65,26 +65,23 @@ object Parser {
         }
 
         val lower = tudo.lowercase()
-        val ehPixRecebido = lower.contains("pix recebido") || lower.contains("recebeu um pix") || lower.contains("pix de") && lower.contains("recebido")
-        val ehPixEnviado = !ehPixRecebido && (lower.contains("pix enviado") || lower.contains("enviou um pix") || lower.contains("pix aprovado"))
-        val ehCompra = !ehPixEnviado && !ehPixRecebido &&
+        // Definitivo: Pix RECEBIDO não vira lançamento (só compras/pagamentos).
+        if (lower.contains("pix recebido") || lower.contains("recebeu um pix")) return null
+        val ehPixEnviado = lower.contains("pix enviado") || lower.contains("enviou um pix") || lower.contains("pix aprovado")
+        val ehCompra = !ehPixEnviado &&
             (lower.contains("aprovada") || lower.contains("compra de r$") || lower.contains("compra aprovada"))
-        if (!ehPixEnviado && !ehPixRecebido && !ehCompra) return null
+        if (!ehPixEnviado && !ehCompra) return null
 
         val valor = RE_DINHEIRO.find(tudo)?.let { parseValorBr(it.groupValues[1]) } ?: return null
-        val isPix = ehPixEnviado || ehPixRecebido
-        val (tipo, forma, cartao) = cartaoDe(banco, isPix)
-        val desc = descricaoDe(titulo, texto, ehPixEnviado, ehPixRecebido) ?: titulo.ifBlank { texto.take(60) }
+        val (tipo, forma, cartao) = cartaoDe(banco, ehPixEnviado)
+        val desc = descricaoDe(titulo, texto, ehPixEnviado) ?: titulo.ifBlank { texto.take(60) }
         return Parsed(valor, desc.trim(), banco, tipo, forma, cartao)
     }
 
-    private fun descricaoDe(titulo: String, texto: String, enviado: Boolean, recebido: Boolean): String? {
+    private fun descricaoDe(titulo: String, texto: String, enviado: Boolean): String? {
         val padroes = if (enviado) listOf(
             Regex("""(?i)(?:para|pra)\s+(.{2,60}?)(?:\. link|via|$|\d{3}\b)"""),
             Regex("""(?i)enviou um pix[^:]*:\s*(.{2,60})"""),
-        ) else if (recebido) listOf(
-            Regex("""(?i)recebeu um pix[^:]*:\s*(.{2,60})"""),
-            Regex("""(?i)(?:de)\s+([A-ZÀ-Ú][^.\n]{1,60})"""),
         ) else listOf(
             Regex("""(?i)(?:aprovada em|compra em|compra de[^.]*? em)\s+(.{2,60}?)(?: via|$|\.)"""),
             Regex("""(?i)^(.{2,60}?)\s*[-–—]"""),

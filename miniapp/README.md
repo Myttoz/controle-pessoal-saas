@@ -2,9 +2,9 @@
 
 App pessoal (APK sideload, sem Play Store) que lê notificações dos bancos
 (XP, Nubank, Mercado Pago) no celular, abre um formulário-popup
-(descrição pré-preenchida; quem paga e observação editáveis) e, ao salvar,
-envia para a RPC `ingerir_notificacao_auto` no Supabase. As linhas caem na
-aba **Lançamentos Automáticos** (teste, independente das outras abas).
+(descrição da notificação na OBSERVAÇÃO; descrição, quem paga e demais
+campos editáveis) e, ao salvar, envia para a RPC `ingerir_notificacao_auto`
+no Supabase, que grava direto na aba **Lançamentos Mensais**.
 Instruções de instalação: `~/Documentos/Pessoal/miniapp-instrucoes.txt`.
 
 ## Regras para atualizações (NÃO quebrar)
@@ -20,15 +20,17 @@ Instruções de instalação: `~/Documentos/Pessoal/miniapp-instrucoes.txt`.
   `/tmp/opencode/build`. Build:
   `JAVA_HOME=/tmp/opencode/build/jdk ANDROID_HOME=/tmp/opencode/build/sdk /tmp/opencode/build/gradle-8.7/bin/gradle assembleDebug --no-daemon`
 
-## Notas para a versão DEFINITIVA (quando aprovada)
+## Versão definitiva (30/12/2026)
 
-- **Pix RECEBIDO será ignorado** (não fará nada): só compras em crédito e
-  Pix enviado/pagamentos de Nubank, XP e Mercado Pago. Hoje o parser
-  genérico ainda aceita recebido — remover na definitiva.
-- A aba **Lançamentos Automáticos sai**; os lançamentos automáticos passam
-  a ir para a aba **Lançamentos Mensais** mantendo todas as funções atuais
-  dela (só acrescenta a origem via app). A RPC precisará gravar em
-  `lancamentos` (hoje grava em `lancamentos_auto`).
+- **Pix RECEBIDO é ignorado** (não faz nada): só compras em crédito e
+  Pix enviado/pagamentos de Nubank, XP e Mercado Pago entram.
+- A aba **Lançamentos Automáticos foi removida** do site; os lançamentos
+  automáticos gravam direto em `lancamentos` (aba **Lançamentos Mensais**,
+  com todas as funções atuais dela intactas) via RPC
+  `ingerir_notificacao_auto` (sql/012). A tabela `lancamentos_auto` dos
+  testes permanece no banco, sem uso na interface.
+- A descrição vinda da notificação vai para o campo **OBSERVAÇÃO**;
+  o campo **Descrição** começa vazio no popup para o usuário preencher.
 - A aba **Cartões** permanece como configuração (forma/tipo por banco).
 - Formatos conhecidos: XP compra aprovada (print em 29/12/2026). Nubank e
   Mercado Pago: ajustar `Parser.kt` quando chegarem os prints.
