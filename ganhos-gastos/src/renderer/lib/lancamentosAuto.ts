@@ -1,43 +1,11 @@
 /**
- * Lançamentos Automáticos (teste) + Cartões + token do celular.
+ * Cartões + token pessoal do mini-app de notificações.
  *
- * Acesso direto ao Supabase (RLS por usuário). A aba é independente dos
- * Lançamentos Mensais: nada aqui entra nos cálculos das outras abas.
- * A ingestão por notificação (MacroDroid) usa a RPC
- * `ingerir_notificacao_auto` com token pessoal — nunca service_role aqui.
+ * Acesso direto ao Supabase (RLS por usuário). A ingestão grava direto em
+ * Lançamentos Mensais via RPC `ingerir_notificacao_auto` (validação por
+ * token hasheado) — nunca service_role no cliente.
  */
 import { supabase } from '@/lib/supabase';
-
-export interface LancamentoAutoRow {
-  id: string;
-  ano: number;
-  mes: number;
-  categoria: string | null;
-  valor: number;
-  descricao: string | null;
-  forma_pgt: string | null;
-  tipo: string | null;
-  quem_paga: string | null;
-  data: string | null;
-  observacao: string | null;
-  origem: string;
-  texto_notificacao: string | null;
-  cartao_id: string | null;
-  created_at: string | null;
-}
-
-export interface LancamentoAutoDados {
-  ano: number;
-  mes: number;
-  categoria: string | null;
-  valor: number;
-  descricao: string | null;
-  forma_pgt: string | null;
-  tipo: string | null;
-  quem_paga: string | null;
-  data: string | null;
-  observacao: string | null;
-}
 
 export interface CartaoRow {
   id: string;
@@ -68,46 +36,6 @@ async function userId(): Promise<string> {
 
 function garantirSemErro(error: { message: string } | null): void {
   if (error) throw new Error(error.message);
-}
-
-export async function listarLancamentosAuto(ano: number): Promise<LancamentoAutoRow[]> {
-  const uid = await userId();
-  const { data, error } = await supabase
-    .from('lancamentos_auto')
-    .select('*')
-    .eq('user_id', uid)
-    .eq('ano', ano)
-    .order('data', { ascending: true })
-    .order('created_at', { ascending: true });
-  garantirSemErro(error);
-  return (data ?? []) as LancamentoAutoRow[];
-}
-
-export async function criarLancamentoAuto(dados: LancamentoAutoDados): Promise<LancamentoAutoRow> {
-  const uid = await userId();
-  const { data, error } = await supabase
-    .from('lancamentos_auto')
-    .insert({ ...dados, user_id: uid, origem: 'manual' })
-    .select('*')
-    .single();
-  garantirSemErro(error);
-  return data as LancamentoAutoRow;
-}
-
-export async function editarLancamentoAuto(id: string, dados: LancamentoAutoDados): Promise<void> {
-  const uid = await userId();
-  const { error } = await supabase
-    .from('lancamentos_auto')
-    .update(dados)
-    .eq('id', id)
-    .eq('user_id', uid);
-  garantirSemErro(error);
-}
-
-export async function removerLancamentoAuto(id: string): Promise<void> {
-  const uid = await userId();
-  const { error } = await supabase.from('lancamentos_auto').delete().eq('id', id).eq('user_id', uid);
-  garantirSemErro(error);
 }
 
 export async function listarCartoes(): Promise<CartaoRow[]> {

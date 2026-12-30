@@ -18,7 +18,6 @@ import {
   Timer,
   Trello,
   Wallet,
-  Zap,
 } from 'lucide-react';
 import iconeApp from '@/assets/icon.png';
 import { SeletorAno } from './SeletorAno';
@@ -32,7 +31,6 @@ import { useStoreUI, type Pagina } from '@/store/storeUI';
 const PAGINAS: Record<Pagina, { rotulo: string; icone: LucideIcon }> = {
   dashboard: { rotulo: 'Dashboard', icone: LayoutDashboard },
   lancamentos: { rotulo: 'Lançamentos Mensais', icone: Receipt },
-  lancamentosauto: { rotulo: 'Lançamentos Automáticos', icone: Zap },
   cartoes: { rotulo: 'Cartões', icone: CreditCard },
   kanban: { rotulo: 'Resumo Mensal Tipo', icone: Trello },
   kanbanCategoria: { rotulo: 'Resumo Mensal Categoria', icone: LayoutGrid },
@@ -71,7 +69,6 @@ const NAVEGACAO: ElementoNavegacao[] = [
   { tipo: 'item', id: 'anos' },
   { tipo: 'item', id: 'horasextras' },
   { tipo: 'item', id: 'lancamentos' },
-  { tipo: 'item', id: 'lancamentosauto' },
   { tipo: 'item', id: 'cartoes' },
 
   { tipo: 'separador' },
